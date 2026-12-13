@@ -32,6 +32,7 @@ CONTROL
 # Ask Debian tooling about the actual ELF dependencies of both deliverables.
 deps=$(cd "$stage/metadata" && dpkg-shlibdeps -O \
     -e "$stage/deb/usr/bin/cclsh" \
+    -e "$stage/deb/usr/bin/cclsh-terminal" \
     -e "$stage/deb/usr/lib/cclsh/libcolorlisp-tree-sitter.so" | sed -n 's/^shlibs:Depends=//p')
 test -n "$deps"
 size=$(du -sk "$stage/deb/usr" | awk '{print $1}')
@@ -44,6 +45,7 @@ Priority: optional
 Maintainer: FemtoEmacs <noreply@github.com>
 Installed-Size: $size
 Depends: $deps
+Recommends: fonts-dejavu-core
 Homepage: https://github.com/FemtoEmacs/cclsh
 Description: Standalone SBCL Common Lisp shell
  Runs external commands and Common Lisp expressions in one shell.
@@ -53,24 +55,25 @@ CONTROL
 base=cclsh-$version-linux-$arch
 dpkg-deb --root-owner-group --build "$stage/deb" "$root/dist/$base.deb"
 mkdir -p "$stage/$base/bin" "$stage/$base/lib/cclsh" "$stage/$base/share/cclsh"
-cp "$stage/deb/usr/bin/cclsh" "$stage/$base/bin/"
+cp "$stage/deb/usr/bin/cclsh" "$stage/deb/usr/bin/cclsh-terminal" "$stage/$base/bin/"
 cp "$stage/deb/usr/lib/cclsh/libcolorlisp-tree-sitter.so" "$stage/$base/lib/cclsh/"
 cp -R "$stage/deb/usr/share/cclsh/licenses" "$stage/$base/share/cclsh/"
+cp -R "$stage/deb/usr/share/applications" "$stage/deb/usr/share/icons" "$stage/$base/share/"
 cp scripts/install-linux-bundle "$stage/$base/install.sh"
 cat > "$stage/$base/README.txt" <<TEXT
 cclsh $version — Linux $arch
 
 Install for your account (no Lisp or compiler required):
   sh install.sh
-Run:
-  ~/.local/bin/cclsh
+Launch CCLSH from your application menu, or run:
+  ~/.local/bin/cclsh-terminal
 
 Or install elsewhere:
   sh install.sh /your/prefix
 
 Keep bin, lib and share together if running without installing.
 Compiled on Ubuntu 24.04. Requires a compatible glibc system.
-The Debian package for this build specifies the precise shared-library requirements.
+The window needs GTK 3 and VTE 2.91 system libraries. The Debian package installs these dependencies automatically.
 
 Documentation: https://github.com/FemtoEmacs/cclsh
 This version uses cclsh syntax; POSIX shell syntax is a future stage.

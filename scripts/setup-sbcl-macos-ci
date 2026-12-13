@@ -1,0 +1,16 @@
+#!/bin/sh
+# Intel Homebrew currently builds SBCL and its build tools from source.
+# Use the official SBCL binary listed at https://www.sbcl.org/platform-table.html.
+set -eu
+if test "$(uname -m)" != x86_64; then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install sbcl
+    exit 0
+fi
+root=${RUNNER_TEMP:?}/cclsh-sbcl
+mkdir -p "$root"
+curl -fL --retry 3 --max-time 120 https://prdownloads.sourceforge.net/sbcl/sbcl-2.2.9-x86-64-darwin-binary.tar.bz2 -o "$root/sbcl.tar.bz2"
+printf '%s  %s\n' 6f504b9282c83842c0601600f5e0663209b53b133125ec3334ff7a0bd0037ca6 "$root/sbcl.tar.bz2" | shasum -a 256 -c -
+tar -xjf "$root/sbcl.tar.bz2" -C "$root"
+(cd "$root/sbcl-2.2.9-x86-64-darwin" && INSTALL_ROOT="$root/installed" sh install.sh)
+printf '%s\n' "$root/installed/bin" >> "$GITHUB_PATH"
+printf 'SBCL_HOME=%s\n' "$root/installed/lib/sbcl" >> "$GITHUB_ENV"

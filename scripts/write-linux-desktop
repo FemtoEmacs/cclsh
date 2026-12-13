@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+executable=$1
+icon=$2
+destination=$3
+escaped=$(printf '%s' "$executable" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g; s/%/%%/g')
+while IFS= read -r line; do
+    case "$line" in Exec=*) printf 'Exec="%s"\n' "$escaped" ;; Icon=*) printf 'Icon=%s\n' "$icon" ;; *) printf '%s\n' "$line" ;; esac
+done < terminal/linux/cclsh.desktop > "$destination"

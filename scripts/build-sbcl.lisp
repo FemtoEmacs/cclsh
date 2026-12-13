@@ -2,6 +2,11 @@
 (in-package #:cclsh)
 (defun standalone-toplevel ()
   "Start the compiled shell with runtime arguments and environment, not build state."
+  (when (getenv "CCLSH_GUI_HAD_DYLD")
+    (if (string= (getenv "CCLSH_GUI_HAD_DYLD") "1")
+        (setenv "DYLD_LIBRARY_PATH" (or (getenv "CCLSH_GUI_ORIGINAL_DYLD") ""))
+        (unsetenv "DYLD_LIBRARY_PATH"))
+    (unsetenv "CCLSH_GUI_HAD_DYLD") (unsetenv "CCLSH_GUI_ORIGINAL_DYLD"))
   (setf *default-pathname-defaults* (uiop:ensure-directory-pathname (sb-posix:getcwd)))
   (let* ((exe (or sb-ext:*runtime-pathname* (ignore-errors (truename (first sb-ext:*posix-argv*)))))
          (dir (and exe (uiop:pathname-directory-pathname exe)))

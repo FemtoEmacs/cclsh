@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+test "$(uname -s)" = Darwin
+bundle=build/CCLSH.app
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/terminal" "$bundle/Contents/Resources/runtime" build/swift-cache
+cc -O2 -Wall -Wextra -Werror -mmacosx-version-min=12.0 -c terminal/pty.c -o build/terminal-pty.o
+swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx12.0" -module-cache-path build/swift-cache \
+    -import-objc-header terminal/pty.h terminal/macos/main.swift build/terminal-pty.o \
+    -framework AppKit -framework WebKit -o "$bundle/Contents/MacOS/cclsh-terminal"
+cp build/cclsh build/libcolorlisp-tree-sitter.so "$bundle/Contents/Resources/runtime/"
+rm -f "$bundle/Contents/MacOS/cclsh" "$bundle/Contents/MacOS/libcolorlisp-tree-sitter.so"
+# Bundle non-system dylibs (for example Homebrew SBCL's zstd). The PTY bootstrap
+# provides their directory to dyld without rewriting the saved SBCL executable.
+otool -L build/cclsh | awk 'NR > 1 && substr($1,1,1)=="/" {print $1}' | while IFS= read -r library; do
+    case "$library" in /usr/lib/*|/System/*|"") continue ;; esac
+    cp -L "$library" "$bundle/Contents/Resources/runtime/"
+done
+cp terminal/web/* "$bundle/Contents/Resources/terminal/"
+sh scripts/install-sbcl-licenses "$bundle/Contents/Resources/licenses"
+version=$(cat VERSION)
+short_version=$(printf "%s" "$version" | sed "s/-.*//")
+cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>CCLSH</string>
+<key>CFBundleDisplayName</key><string>CCLSH</string>
+<key>CFBundleIdentifier</key><string>org.femtoemacs.cclsh</string>
+<key>CFBundleExecutable</key><string>cclsh-terminal</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$short_version</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleIconFile</key><string>CCLSH.icns</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHumanReadableCopyright</key><string>CCLSH — FemtoEmacs; upstream cclsh and bundled libraries retain their licenses.</string>
+</dict></plist>
+PLIST
+swiftc -module-cache-path build/swift-cache terminal/macos/icon.swift -o build/make-terminal-icon
+build/make-terminal-icon build/CCLSH.iconset
+iconutil -c icns build/CCLSH.iconset -o "$bundle/Contents/Resources/CCLSH.icns"
+rm -f "$bundle/.built"
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"
+touch build/CCLSH.app.stamp

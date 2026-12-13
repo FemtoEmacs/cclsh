@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CCLSH
+Comment=Common Lisp shell in its own terminal window
+Exec=cclsh-terminal
+Icon=org.femtoemacs.cclsh
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupWMClass=cclsh-terminal

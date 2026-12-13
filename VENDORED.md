@@ -26,3 +26,6 @@ cl-ppcre: copied from the vendored distribution in ~/linkgram; see vendor/cl-ppc
 SBCL runtime notice: vendor/sbcl-license/COPYING, from SBCL 2.6.11's installed documentation.
 ASDF notice: vendor/asdf-license/COPYING, from https://github.com/fare/asdf/blob/master/header.lisp (MIT).
 These directories contain notices only; the runtime comes from the SBCL used for the build.
+
+Terminal renderer: terminal/web/VENDORED.md records xterm.js and addon-fit (MIT).
+Optional bundled zstd dylib notice: vendor/zstd-license/LICENSE, from Homebrew zstd's source license.

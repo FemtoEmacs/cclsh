@@ -16,13 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install SBCL
-        run: brew install sbcl
+        run: sh scripts/setup-sbcl-macos-ci
       - name: Compile
         run: make
       - name: Test commands and a real terminal
         run: make check
       - name: Install and test installed shell
         run: |
-          make install PREFIX="$RUNNER_TEMP/cclsh-installed"
+          make install PREFIX="$RUNNER_TEMP/cclsh-installed" APPSDIR="$RUNNER_TEMP/Applications"
           sh tests/standalone.sh "$RUNNER_TEMP/cclsh-installed/bin/cclsh"
           CCLSH_SAFE=1 build/standalone-pty "$RUNNER_TEMP/cclsh-installed/bin/cclsh"

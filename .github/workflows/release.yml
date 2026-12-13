@@ -1,10 +1,18 @@
-name: Linux installers
+name: CCLSH application installers
 on:
   push:
     tags: ['v*-sbcl.*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish installers after every platform passes
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   linux:
     strategy:
@@ -19,10 +27,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - name: Install build tools
+      - name: Install build and graphical test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y sbcl build-essential dpkg-dev
+          sudo apt-get install -y sbcl build-essential dpkg-dev pkg-config libgtk-3-dev libvte-2.91-dev xvfb xauth desktop-file-utils
       - name: Verify version
         shell: bash
         run: |
@@ -30,31 +38,68 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
           fi
           test -s "release-notes/v$(cat VERSION).md"
-      - name: Compile, test and package
+      - name: Compile, test CLI and independent window, and package
         run: make package-linux
-      - name: Test the Debian installer and portable installer
+      - name: Test the installed application and portable installer
         shell: bash
         run: |
           set -euo pipefail
           base="cclsh-$(cat VERSION)-linux-${{ matrix.arch }}"
           test "$(dpkg-deb -f "dist/$base.deb" Architecture)" = '${{ matrix.arch }}'
           sudo apt-get install -y "$PWD/dist/$base.deb"
+          desktop-file-validate /usr/share/applications/org.femtoemacs.cclsh.desktop
           sh tests/standalone.sh /usr/bin/cclsh
           CCLSH_SAFE=1 build/standalone-pty /usr/bin/cclsh
+          CCLSH_SAFE=1 xvfb-run -a /usr/bin/cclsh-terminal --self-test
           sudo apt-get remove -y cclsh
           mkdir "$RUNNER_TEMP/bundle"
           tar -xzf "dist/$base.tar.gz" -C "$RUNNER_TEMP/bundle"
           sh "$RUNNER_TEMP/bundle/$base/install.sh" "$RUNNER_TEMP/portable"
           sh tests/standalone.sh "$RUNNER_TEMP/portable/bin/cclsh"
           CCLSH_SAFE=1 build/standalone-pty "$RUNNER_TEMP/portable/bin/cclsh"
+          CCLSH_SAFE=1 xvfb-run -a "$RUNNER_TEMP/portable/bin/cclsh-terminal" --self-test
+          desktop-file-validate "$RUNNER_TEMP/portable/share/applications/org.femtoemacs.cclsh.desktop"
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-${{ matrix.arch }}
+          name: installer-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install SBCL
+        run: sh scripts/setup-sbcl-macos-ci
+      - name: Compile and test shell and independent application
+        run: make check
+      - name: Verify installed application
+        run: |
+          make install PREFIX="$RUNNER_TEMP/cclsh-installed" APPSDIR="$RUNNER_TEMP/Applications"
+          codesign --verify --strict "$RUNNER_TEMP/Applications/CCLSH.app"
+          CCLSH_SAFE=1 "$RUNNER_TEMP/Applications/CCLSH.app/Contents/MacOS/cclsh-terminal" --self-test
+      - name: Package the app
+        run: |
+          mkdir -p dist
+          base="cclsh-$(cat VERSION)-macos-${{ matrix.arch }}"
+          ditto -c -k --keepParent build/CCLSH.app "dist/$base.zip"
+          (cd dist && shasum -a 256 "$base.zip" > "$base.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
   publish:
-    needs: linux
-    if: github.ref_type == 'tag'
+    needs: [linux, macos]
+    if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -62,14 +107,19 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
-          pattern: linux-*
+          pattern: installer-*
           merge-multiple: true
           path: dist
-      - name: Publish both architectures together
+      - name: Publish all platforms together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "cclsh $(cat VERSION) — Linux AMD64 and ARM64" \
-            --notes-file "release-notes/v$(cat VERSION).md" --latest
+          tag="v$(cat VERSION)"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "CCLSH $(cat VERSION) — independent terminal application" \
+              --notes-file "release-notes/v$(cat VERSION).md" --latest
+          fi

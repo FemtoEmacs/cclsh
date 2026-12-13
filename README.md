@@ -4,7 +4,46 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**2.0.0-sbcl.2**.
+**2.1.0-sbcl.1**.
+
+## Open CCLSH as an application
+
+CCLSH now has **its own terminal window and launch icon**.
+
+- **macOS:** open `CCLSH.app` in `~/Applications`, or search for **CCLSH**
+  in Spotlight. You can keep its icon in the Dock.
+- **Linux:** after installing the package, select **CCLSH** from your
+  applications menu. The desktop launcher opens its own window.
+
+The window starts a separate CCLSH session. Commands, Lisp results and the
+next prompt appear together in that window. It supports scrollback,
+selection, clipboard copy/paste, Unicode, resizing and adjustable text size.
+
+| Action | macOS | Linux |
+| --- | --- | --- |
+| New window | Command-N | Ctrl-Shift-N |
+| Copy selection | Command-C | Ctrl-Shift-C |
+| Paste | Command-V | Ctrl-Shift-V |
+| Larger/smaller text | View menu, Command-=/Command-- | Terminal menu, Ctrl-+/Ctrl-- |
+| Close window | Command-W | Ctrl-Shift-W |
+| Interrupt a command | Ctrl-C | Ctrl-C |
+
+`cclsh` remains available for command-line scripts. The independent Linux
+window's executable is `cclsh-terminal`; the application menu launches it
+for you.
+
+### Download the macOS application
+
+Download the build for your Mac, unzip it, and move **CCLSH.app** into your
+Applications folder:
+
+- [CCLSH 2.1.0-sbcl.1 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-macos-arm64.zip)
+- [CCLSH 2.1.0-sbcl.1 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-macos-amd64.zip)
+
+The app includes the shell, SBCL and its libraries. These builds are ad-hoc
+signed rather than Apple-notarized; a downloaded copy may need approval
+in macOS System Settings → Privacy & Security. Building locally with the
+commands below also creates the application.
 
 ## Using CCLSH-USER
 
@@ -118,14 +157,14 @@ sequence. Cursor color is controlled by the terminal's settings.
 Another program can change the cursor shape afterward; reload the
 configuration to request it again.
 
-## Linux installers — version 2.0.0-sbcl.2
+## Linux installers — version 2.1.0-sbcl.1
 
 No Lisp installation or compiler is needed. Choose the package for your CPU:
 
 | CPU | Debian/Ubuntu installer | Portable installer |
 | --- | --- | --- |
-| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.0.0-sbcl.2 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-amd64.deb) | [cclsh 2.0.0-sbcl.2 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-amd64.tar.gz) |
-| ARM64 (`aarch64`) | [cclsh 2.0.0-sbcl.2 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-arm64.deb) | [cclsh 2.0.0-sbcl.2 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-arm64.tar.gz) |
+| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.1.0-sbcl.1 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-linux-amd64.deb) | [cclsh 2.1.0-sbcl.1 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-linux-amd64.tar.gz) |
+| ARM64 (`aarch64`) | [cclsh 2.1.0-sbcl.1 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-linux-arm64.deb) | [cclsh 2.1.0-sbcl.1 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-linux-arm64.tar.gz) |
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your CPU.
 The `.deb` records its required system-library versions; older distributions
@@ -136,7 +175,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in your
 download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./cclsh-2.0.0-sbcl.2-linux-amd64.deb
+sudo apt install ./cclsh-2.1.0-sbcl.1-linux-amd64.deb
 cclsh
 ```
 
@@ -152,7 +191,7 @@ sh install.sh
 ```
 
 All installer downloads and SHA-256 checksums are also available on the
-[version 2.0.0-sbcl.2 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.0.0-sbcl.2).
+[version 2.1.0-sbcl.1 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.1.0-sbcl.1).
 
 ## Build on macOS
 
@@ -170,7 +209,7 @@ make check
 make install
 ```
 
-`make` compiles the bundled Lisp sources and the native
+`make` builds CCLSH.app as well as the bundled Lisp sources and the native
 syntax-highlighting library. It needs no Clozure CL, Quicklisp, Nix,
 or network connection. ASDF is included with SBCL and is used
 internally; there is nothing else to install.
@@ -178,7 +217,7 @@ internally; there is nothing else to install.
 The first build takes longer because it compiles the bundled language
 grammars.
 
-`make install` installs for your account:
+`make install` installs `~/Applications/CCLSH.app` and these command-line\nfiles for your account:
 
 - `~/.local/bin/cclsh`
 - `~/.local/lib/cclsh/libcolorlisp-tree-sitter.so`
@@ -237,6 +276,22 @@ upstream cclsh syntax is preserved: pipelines currently use `(pipe
 User configuration lives in `~/.config/cclsh/startup.lisp`.
 `CCLSH_SAFE=1 cclsh` skips personal startup/history files.
 
+## Build on Linux
+
+On Ubuntu 24.04, install the build and graphical-test dependencies:
+
+```sh
+sudo apt install sbcl build-essential pkg-config libgtk-3-dev libvte-2.91-dev xvfb xauth
+make
+make check
+make install
+```
+
+The default installation is for your account. `make install PREFIX=/usr/local`
+installs system-wide when run with the necessary permissions. `make install-app`
+installs only the independent application after building it. For command-line
+use on a server, `make build/cclsh` builds only the Lisp shell.
+
 ## What make check verifies
 
 The tests run the **compiled executable**, not a source launcher. They
@@ -251,7 +306,12 @@ a child runs, terminal resizing and Ctrl-D exit. It also checks exact
 terminal\ndimensions and rejects excessive prompt padding that would
 scroll answers away. Every wait has a timeout.
 
-The same tests can be run on an installed copy:
+Graphical checks also start the independent application, verify rendered
+command/result order and Unicode, interrupt a child command, and compare the
+renderer's rows/columns with the actual PTY after resizing. macOS opens a brief
+test window; Linux uses Xvfb. `make check-app` runs only these graphical checks.
+
+The command-line tests can also be run on an installed copy:
 
 ```sh
 sh tests/standalone.sh "$HOME/.local/bin/cclsh"
@@ -264,16 +324,23 @@ test.
 
 ## Plan
 
-1. Standalone SBCL build and macOS `make`, `make check`, `make install`.
-2. Linux AMD64 and ARM64 installers (this release); Windows backend and
-   installer next.
-3. POSIX shell syntax/behavior and Chezweb integration.
+1. Standalone SBCL shell with macOS and Linux source builds.
+2. Independent desktop terminal application and Linux AMD64/ARM64 installers
+   (this release).
+3. Native Windows backend and installer.
+4. POSIX shell syntax/behavior and Chezweb integration.
 
 The current shell retains upstream cclsh syntax. POSIX compatibility is a
-later stage; using POSIX operating-system calls does not provide POSIX shell
-syntax. Native Windows needs replacements for Unix process groups, signals,
-terminal controls and descriptor handling; an installer alone cannot supply
-those. WSL can run the Linux build, but is not a native Windows version.
+later stage. Native Windows needs replacements for Unix process groups,
+signals, terminal controls and descriptor handling.
+
+## Terminal implementation
+
+The macOS app owns an AppKit window and a PTY connected directly to the
+bundled shell. System WebKit and vendored xterm.js render the terminal
+inside that window. The Linux application uses a GTK window and VTE's
+terminal widget. Neither frontend starts another terminal-emulator
+application. Every asset needed by the Mac renderer is packaged locally.
 
 ## Sources and licenses
 
