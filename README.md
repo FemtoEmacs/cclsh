@@ -385,3 +385,10 @@ You can also control tabs with Lisp forms at the CCLSH prompt:
 | `(ptab)` | Switch to the previous tab |
 
 These commands work in the CCLSH application on macOS and Linux.
+
+Inside a Lisp expression, TAB completes only function names accessible in the
+current package (including inherited functions). For example, `(nta` followed
+by TAB becomes `(ntab`; type `)` to finish the call. Completion inserts no
+extra space or parentheses. Variables, keywords, macros and special operators
+are excluded. Strings and comments are left alone. Shell commands and paths
+keep their usual completion outside Lisp expressions.

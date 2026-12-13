@@ -19,18 +19,19 @@ CCLSH enables Clinedi's delimiter-aware word editing by default.")
 The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
 
 
-(defun line-editor--accept-completion (candidate)
+(defun line-editor--accept-completion (candidate &optional lisp-p)
   "Return the accepted form of CANDIDATE for insertion into shell input.
    Directory candidates stay open for further path completion. Other unique
    candidates receive the separating space expected by shell input."
-  (if (and (plusp (length candidate))
-           (char= (char candidate (1- (length candidate))) #\/))
+  (if (or lisp-p (and (plusp (length candidate))
+           (char= (char candidate (1- (length candidate))) #\/)))
       candidate
       (concatenate 'string candidate " ")))
 
 (defun edit-line (prompt &key (history *history*) semantic-prompt-p)
   "Edit one shell input line under PROMPT.
    Return the line and a result kind of :LINE, :ABORT or :EOF."
+  (let ((lisp-completion-p nil))
   (clinedi:edit-line
    prompt
    :history history
@@ -39,11 +40,17 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
    :raw-mode-function #'terminal-raw
    :restore-function #'terminal-restore
    :highlight-function #'highlight-line
-   :completion-function #'complete-line
+   :completion-function
+   (lambda (text cursor)
+     (setf lisp-completion-p
+           (or (line-lisp-p text)
+               (let ((token (completion--token-at (lex-command-line text) cursor)))
+                 (and token (eq (token-type token) :lisp)))))
+     (complete-line text cursor))
    :common-prefix-function #'completion--common-prefix
-   :completion-accept-function #'line-editor--accept-completion
+   :completion-accept-function (lambda (candidate) (line-editor--accept-completion candidate lisp-completion-p))
    :completion-arrangement :grid
-   :suggestion-function #'history-suggestion
+   :suggestion-function (lambda (text history) (unless (line-lisp-p text) (history-suggestion text history)))
    :word-delimiter-mode-p *line-editor-word-delimiter-mode-p*
    :word-delimiters *line-editor-word-delimiters*
    :before-prompt-function
@@ -54,4 +61,4 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
    (and semantic-prompt-p
         (lambda (stream)
           (terminal-write-semantic-marker ':input-start 0 stream)))
-   :keymap *line-editor-keymap*))
+   :keymap *line-editor-keymap*)))

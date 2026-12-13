@@ -249,10 +249,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
             let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             switch self.testStage {
             case 0:
-                if screen.contains("(CCLSH-USER)") && screen.contains("$") { self.testStage = 1; self.type("(+ 123000 456)\r") }
+                if screen.contains("(CCLSH-USER)") && screen.contains("$") { self.testStage = 1; self.type("(nta\t)\r(+ 123000 456)\r") }
             case 1:
                 if let index = lines.firstIndex(of: "123456") {
-                    guard index > 0, lines[index-1].contains("(+ 123000 456)") else { self.testFail("answer did not stay below command"); return }
+                    guard screen.contains("(ntab)"), index > 0, lines[index-1].contains("(+ 123000 456)") else { self.testFail("answer did not stay below command"); return }
                     self.testStage = 2; self.type("echo \"ação β 医 😀\"\r")
                 }
             case 2:

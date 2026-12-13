@@ -54,6 +54,7 @@ check: all build/standalone-pty check-app
 	sh tests/standalone.sh "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh"
 	sh tests/desktop-installer.sh
+	CCLSH_SAFE=1 build/cclsh tests/lisp-completion.lisp
 sbcl-check: check
 install: all install-app
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)"

@@ -118,9 +118,9 @@ static gboolean test_tick(gpointer value) {
     gchar *text=vte_terminal_get_text_format(app->terminal,VTE_FORMAT_TEXT);
     if(!text)return G_SOURCE_CONTINUE;
     switch(app->stage) {
-    case 0:if(strstr(text,"(CCLSH-USER)")&&strstr(text,"$")){app->stage=1;type_text(app,"(+ 123000 456)\r");}break;
+    case 0:if(strstr(text,"(CCLSH-USER)")&&strstr(text,"$")){app->stage=1;type_text(app,"(nta\t)\r(+ 123000 456)\r");}break;
     case 1:if(has_line(text,"123456")) {
-        if(!strstr(text,"(+ 123000 456)\n123456")){g_printerr("FAIL: answer did not stay below command\n");exit(1);}
+        if(!strstr(text,"(ntab)") || !strstr(text,"(+ 123000 456)\n123456")){g_printerr("FAIL: answer did not stay below command\n");exit(1);}
         app->stage=2;type_text(app,"echo \"ação β 医 😀\"\r");
     }break;
     case 2:if(has_line(text,"ação β 医 😀")){app->stage=3;type_text(app,"sleep 30\r");g_timeout_add(700,interrupt_child,app);}break;

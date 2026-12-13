@@ -261,22 +261,19 @@ paths. Ordinary non-executable files are excluded."
                 (mapcar #'cdr pairs))))))
 
 (defun completion--symbols (prefix)
-  "Lisp symbol candidates matching PREFIX, downcased. Keyword prefixes
-   complete against the keyword package."
-  (when (plusp (length prefix))
-    (let* ((keyword-p (char= (char prefix 0) #\:))
-           (lookup    (string-upcase (if keyword-p (subseq prefix 1) prefix)))
-           (package   (if keyword-p (find-package '#:keyword) *package*))
-           (matches   nil))
-      (when (plusp (length lookup))
-        (do-symbols (symbol package)
-          (let ((name (symbol-name symbol)))
-            (when (string-prefix-p lookup name)
-              (pushnew (concatenate 'string
-                                    (if keyword-p ":" "")
-                                    (string-downcase name))
-                       matches :test #'string=))))
-        (sort matches #'string<)))))
+  "Function names accessible in the current package, without reader syntax."
+  (when (and (plusp (length prefix))
+             (notany (lambda (char) (find char ":|\\")) prefix))
+    (let ((lookup (string-upcase prefix)) (matches nil))
+      (do-symbols (symbol *package*)
+        (let ((name (symbol-name symbol)))
+          (when (and (eq symbol (find-symbol name *package*))
+                     (fboundp symbol)
+                     (not (macro-function symbol))
+                     (not (special-operator-p symbol))
+                     (string-prefix-p lookup name))
+            (pushnew (string-downcase name) matches :test #'string=))))
+      (sort matches #'string<))))
 
 
 ;;; Declarative command arguments
@@ -897,7 +894,9 @@ builtins without an argument declaration."
    substitutions inside command lines."
   (multiple-value-bind (start prefix)
       (completion--lisp-span buffer cursor)
-    (let ((matches (completion--symbols prefix)))
+    (let* ((token (completion--token-at (lex-lisp-line (subseq buffer 0 cursor)) cursor))
+           (matches (and token (eq (token-type token) :symbol)
+                         (completion--symbols prefix))))
       (values start matches matches))))
 
 (defun complete-line (buffer cursor)
