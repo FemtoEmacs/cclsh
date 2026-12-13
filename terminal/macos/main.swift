@@ -29,6 +29,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     var testStage = 0
     var testDeadline = Date().addingTimeInterval(30)
     var expectedGeometry = ""
+    private let trustedPage = Bundle.main.resourceURL!.appendingPathComponent("terminal/index.html").standardizedFileURL
     let selfTest: Bool
     init(selfTest: Bool = false) {
         self.selfTest = selfTest
@@ -57,7 +58,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         }
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard !closed, message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
+        guard !closed, message.frameInfo.isMainFrame, message.frameInfo.request.url?.standardizedFileURL == trustedPage,
               let value = message.body as? [String: Any], let type = value["type"] as? String else { return }
         switch type {
         case "ready":
@@ -118,7 +119,11 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         var bytes = [UInt8](repeating: 0, count: 16384)
         let count = Darwin.read(fd, &bytes, bytes.count)
         if count < 0 && (errno == EAGAIN || errno == EINTR) { return }
-        guard count > 0 else { return }
+        guard count > 0 else {
+            reader?.cancel(); reader = nil
+            DispatchQueue.main.async { [weak self] in if let self = self, !self.closed { self.window.close() } }
+            return
+        }
         let encoded = Data(bytes.prefix(count)).base64EncodedString()
         outputID += 1; let id = outputID
         readSuspended = true; reader?.suspend()
@@ -168,7 +173,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         (NSApp.delegate as? AppDelegate)?.remove(self)
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        let allowed = navigationAction.request.url?.isFileURL == true && navigationAction.navigationType != .linkActivated
+        let allowed = navigationAction.request.url?.standardizedFileURL == trustedPage && navigationAction.navigationType != .linkActivated
         decisionHandler(allowed ? .allow : .cancel)
     }
     func copySelection() { js("terminalCopy()") { value in if let text = value as? String, !text.isEmpty { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) } } }

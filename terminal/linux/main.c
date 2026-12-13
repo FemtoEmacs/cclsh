@@ -109,7 +109,7 @@ static void item(GtkWidget *menu,GtkAccelGroup *accelerators,const char *label,g
 int main(int argc,char **argv) {
     App app={0};app.font_size=16;
     for(int i=1;i<argc;i++)if(!strcmp(argv[i],"--self-test"))app.test=TRUE;
-    g_set_prgname("cclsh-terminal"); gtk_init(NULL,NULL);
+    g_set_prgname("org.femtoemacs.cclsh"); g_set_application_name("CCLSH"); gtk_init(NULL,NULL);
     char executable[PATH_MAX];ssize_t length=readlink("/proc/self/exe",executable,sizeof(executable)-1);
     if(length<0){perror("/proc/self/exe");return 1;}executable[length]=0;app.executable=g_strdup(executable);
     gchar *directory=g_path_get_dirname(executable),*shell=g_build_filename(directory,"cclsh",NULL);

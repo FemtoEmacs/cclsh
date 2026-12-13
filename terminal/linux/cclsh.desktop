@@ -6,4 +6,4 @@ Exec=cclsh-terminal
 Icon=org.femtoemacs.cclsh
 Terminal=false
 Categories=System;TerminalEmulator;
-StartupWMClass=cclsh-terminal
+StartupWMClass=org.femtoemacs.cclsh
