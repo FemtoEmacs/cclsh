@@ -80,6 +80,7 @@ static gboolean confirm_close(GtkWidget *window,GdkEvent *event,gpointer value) 
 }
 static void release_session(App *app) {
     if(app->timer)g_source_remove(app->timer);
+    g_object_set_data(G_OBJECT(app->terminal),"session",NULL);
     g_free(app->geometry);g_object_unref(app->terminal);g_free(app);
 }
 static gboolean release_later(gpointer value) { release_session(value);return G_SOURCE_REMOVE; }
@@ -187,16 +188,29 @@ static void close_tab(GtkWidget *widget,gpointer value) {
     if(page>=0)gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook),page);
     if(!gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)))gtk_widget_destroy(app->window);
 }
+typedef struct { VteTerminal *terminal;gchar *title; } TabAction;
+static gboolean perform_tab_action(gpointer value) {
+    TabAction *request=value;
+    App *app=g_object_get_data(G_OBJECT(request->terminal),"session");
+    const char *title=request->title;
+    if(app && !app->closing) {
+        if(g_str_has_prefix(title,"CCLSH:tab:"))add_tab(NULL,app->owner);
+        else if(g_str_has_prefix(title,"CCLSH:xtab:")) {
+            int page=gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook),app->page);
+            if(page>=0)gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),page);
+            close_tab(NULL,app);
+        } else if(g_str_has_prefix(title,"CCLSH:ntab:"))next_tab(NULL,app->owner);
+        else if(g_str_has_prefix(title,"CCLSH:ptab:"))previous_tab(NULL,app->owner);
+    }
+    g_object_unref(request->terminal);g_free(request->title);g_free(request);
+    return G_SOURCE_REMOVE;
+}
 static void tab_action(VteTerminal *terminal,gpointer value) {
     App *app=value;const char *title=vte_terminal_get_window_title(terminal);
-    if(!title || app->closing)return;
-    if(g_str_has_prefix(title,"CCLSH:tab:"))add_tab(NULL,app->owner);
-    else if(g_str_has_prefix(title,"CCLSH:xtab:")) {
-        int page=gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook),app->page);
-        if(page>=0)gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),page);
-        close_tab(NULL,app);
-    } else if(g_str_has_prefix(title,"CCLSH:ntab:"))next_tab(NULL,app->owner);
-    else if(g_str_has_prefix(title,"CCLSH:ptab:"))previous_tab(NULL,app->owner);
+    if(!title || app->closing || !g_str_has_prefix(title,"CCLSH:"))return;
+    TabAction *request=g_new0(TabAction,1);
+    request->terminal=g_object_ref(terminal);request->title=g_strdup(title);
+    g_idle_add(perform_tab_action,request);
 }
 static void add_tab(GtkWidget *widget,gpointer value) {
     (void)widget;App *owner=value;if(owner->owner)owner=owner->owner;
@@ -204,6 +218,7 @@ static void add_tab(GtkWidget *widget,gpointer value) {
     app->font_size=16;app->test=owner->test && gtk_notebook_get_n_pages(GTK_NOTEBOOK(owner->notebook))==0;app->executable=owner->executable;
     gchar *directory=g_path_get_dirname(owner->executable),*shell=g_build_filename(directory,"cclsh",NULL);
     app->terminal=VTE_TERMINAL(vte_terminal_new());g_object_ref_sink(app->terminal);
+    g_object_set_data(G_OBJECT(app->terminal),"session",app);
     GdkRGBA background,foreground;gdk_rgba_parse(&background,"#fafafa");gdk_rgba_parse(&foreground,"#202124");
     vte_terminal_set_colors(app->terminal,&foreground,&background,NULL,0);
     vte_terminal_set_scrollback_lines(app->terminal,10000);vte_terminal_set_cursor_blink_mode(app->terminal,VTE_CURSOR_BLINK_OFF);font(app);
