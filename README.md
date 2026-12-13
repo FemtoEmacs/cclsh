@@ -1,0 +1,287 @@
+# cclsh — SBCL fork
+
+A compiled Common Lisp shell, based on
+[lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
+This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
+macOS Apple Silicon/Intel source builds. The current version is
+**2.0.0-sbcl.1**.
+
+## Using CCLSH-USER
+
+Start the shell with `~/.local/bin/cclsh` (or `cclsh` if it is on your
+PATH). Its prompt looks like this:
+
+```text
+(CCLSH-USER) ~/cclsh $
+```
+
+`CCLSH-USER` is your Lisp workspace, called a **package**. It is not a
+username.
+
+The next part shows your current folder, and `$` means the shell is
+ready for input. Type a command after it and press Enter; do not type
+the prompt itself.
+
+Ordinary commands work directly:
+
+```text
+pwd
+ls
+cd /tmp
+```
+
+A line beginning with `(` runs Lisp instead:
+
+```lisp
+(* 3 4 5 6)
+```
+
+The answer, `360`, appears below the command. You can also define
+functions:
+
+```lisp
+(defun square (x) (* x x))
+(square 12)
+```
+
+Definitions remain available in the current session. Put definitions
+you want to keep in the configuration file described below. Type
+`help` for the built-in manual, `exit` to leave, or press Ctrl-D on an
+empty input line. Ctrl-C interrupts a running command.
+
+### Configuration file and prompt
+
+Edit or create `~/.config/cclsh/startup.lisp` with your usual text
+editor. If `XDG_CONFIG_HOME` is set, the file is instead
+`$XDG_CONFIG_HOME/cclsh/startup.lisp`. The file contains Lisp forms
+and is loaded when an interactive shell starts. It does not require
+recompiling the shell.
+
+For a short prompt showing just the current package, put this in the
+file:
+
+```lisp
+(in-package #:cclsh-user)
+
+(setf cclsh:*prompt-function*
+      (lambda (&key &allow-other-keys)
+        (format nil "(~a) > " (package-name *package*))))
+```
+
+The prompt becomes `(CCLSH-USER) > `. To restore the standard package,
+folder and `$` prompt, replace that setting with:
+
+```lisp
+(setf cclsh:*prompt-function* nil)
+```
+
+Restart cclsh to apply your changes. Alternatively, reload the file
+from the running shell:
+
+```lisp
+(load "~/.config/cclsh/startup.lisp")
+```
+
+Use the actual configuration path here if you changed
+`XDG_CONFIG_HOME`. `CCLSH_SAFE=1 cclsh` starts without loading this
+file, useful if a configuration mistake prevents normal startup.
+
+### Cursor appearance
+
+The **prompt** is the text before your input; the **cursor** is the
+block or bar marking where you type. You can change the cursor's
+shape, blinking and color in your terminal application's settings (for
+example, iTerm or Ghostty).
+
+You can also request a cursor shape from `startup.lisp`. For a steady
+block, add:
+
+```lisp
+(format t "~c[2 q" #\Esc)
+(finish-output)
+```
+
+The space before `q` is required. Change `2` to choose another shape:
+
+| Number | Cursor |
+| --- | --- |
+| 1 | Blinking block |
+| 2 | Steady block |
+| 3 | Blinking underline |
+| 4 | Steady underline |
+| 5 | Blinking vertical bar |
+| 6 | Steady vertical bar |
+| 0 | Terminal default |
+
+These requests work in terminals supporting the cursor-style escape
+sequence. Cursor color is controlled by the terminal's settings.
+Another program can change the cursor shape afterward; reload the
+configuration to request it again.
+
+## Linux installers — version 2.0.0-sbcl.1
+
+No Lisp installation or compiler is needed. Choose the package for your CPU:
+
+| CPU | Debian/Ubuntu installer | Portable installer |
+| --- | --- | --- |
+| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.0.0-sbcl.1 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-amd64.deb) | [cclsh 2.0.0-sbcl.1 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-amd64.tar.gz) |
+| ARM64 (`aarch64`) | [cclsh 2.0.0-sbcl.1 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-arm64.deb) | [cclsh 2.0.0-sbcl.1 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-arm64.tar.gz) |
+
+These packages are built on Ubuntu 24.04. Use `uname -m` to check your CPU.
+The `.deb` records its required system-library versions; older distributions
+may need a source build. The portable bundle also needs compatible glibc;
+it is not an Alpine/musl build.
+
+On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in your
+download folder and install the matching package. For AMD64:
+
+```sh
+sudo apt install ./cclsh-2.0.0-sbcl.1-linux-amd64.deb
+cclsh
+```
+
+For ARM64, substitute `arm64` for `amd64`. Remove a Debian installation with
+`sudo apt remove cclsh`.
+
+To install without administrator access, extract the matching `.tar.gz`,
+enter its folder, and run:
+
+```sh
+sh install.sh
+~/.local/bin/cclsh
+```
+
+All installer downloads and SHA-256 checksums are also available on the
+[version 2.0.0-sbcl.1 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.0.0-sbcl.1).
+
+## Build on macOS
+
+Install Apple's command-line tools (`xcode-select --install`), SBCL
+and make.
+
+If you use Homebrew, `brew install sbcl` supplies SBCL. Apple's
+command-line tools already include make and a C compiler.
+
+From this directory:
+
+```sh
+make
+make check
+make install
+```
+
+`make` compiles the bundled Lisp sources and the native
+syntax-highlighting library. It needs no Clozure CL, Quicklisp, Nix,
+or network connection. ASDF is included with SBCL and is used
+internally; there is nothing else to install.
+
+The first build takes longer because it compiles the bundled language
+grammars.
+
+`make install` installs for your account:
+
+- `~/.local/bin/cclsh`
+- `~/.local/lib/cclsh/libcolorlisp-tree-sitter.so`
+- `~/.local/share/cclsh/licenses/`
+
+Run it directly:
+
+```sh
+~/.local/bin/cclsh --version
+~/.local/bin/cclsh
+```
+
+To use `cclsh` without its full path, add `~/.local/bin` to your
+existing shell's PATH. For the current session: `export
+PATH="$HOME/.local/bin:$PATH"`.
+
+The installed application includes the SBCL runtime and all Lisp
+libraries.
+
+It needs neither an installed SBCL nor the source checkout to run.
+Keep its bundled native library at the installed location. No Lisp
+knowledge is needed to start it or run external commands.
+
+Build on each architecture with its matching SBCL and C compiler. An
+Apple Silicon build produces an ARM64 executable; an Intel build
+produces an x86-64 executable. These are native builds, not a
+universal binary. The GitHub workflow builds, tests and installs
+independently on both architectures.
+
+To install elsewhere, use `make install PREFIX=/your/directory`. For
+packaging, use `make install PREFIX=/usr/local
+DESTDIR=/staging/directory`.
+
+The executable finds its library beside itself (the build layout), or
+in `../lib/cclsh` relative to its actual executable (the installed
+layout). `make uninstall` removes the files installed under the
+selected prefix. `make clean` removes generated build files. `SBCL`,
+`SBCL_FLAGS` and `CC` may be set when building.
+
+## Try it
+
+From your existing shell:
+
+```sh
+cclsh -c 'echo hello'
+cclsh -c '(+ 20 22)'
+cclsh -c '(pipe (echo "abc") (rev))'
+cclsh help
+```
+
+Inside cclsh, ordinary command names run external programs or
+builtins. A line beginning with `(` evaluates Common Lisp. Existing
+upstream cclsh syntax is preserved: pipelines currently use `(pipe
+...)`, not the POSIX `|` operator.
+
+User configuration lives in `~/.config/cclsh/startup.lisp`.
+`CCLSH_SAFE=1 cclsh` skips personal startup/history files.
+
+## What make check verifies
+
+The tests run the **compiled executable**, not a source launcher. They
+cover external commands, Lisp evaluation/substitution, pipelines with
+external and Lisp stages, script arguments, Unicode,
+globbing/symlinks, child signal settings, status/error propagation,
+runtime environment and working directory, piped input and syntax
+highlighting. A clean-home test restricts PATH to system commands, so
+neither SBCL nor Quicklisp can be used by the executable. A C test
+opens a real terminal and checks interactive evaluation, Ctrl-C while
+a child runs, terminal resizing and Ctrl-D exit. It also checks exact
+terminal\ndimensions and rejects excessive prompt padding that would
+scroll answers away. Every wait has a timeout.
+
+The same tests can be run on an installed copy:
+
+```sh
+sh tests/standalone.sh "$HOME/.local/bin/cclsh"
+CCLSH_SAFE=1 build/standalone-pty "$HOME/.local/bin/cclsh"
+```
+
+This is the fork's focused SBCL suite. The upstream CCL-specific suite
+remains in `tests/check.lisp`; it has not been relabeled as an SBCL
+test.
+
+## Plan
+
+1. Standalone SBCL build and macOS `make`, `make check`, `make install`.
+2. Linux AMD64 and ARM64 installers (this release); Windows backend and
+   installer next.
+3. POSIX shell syntax/behavior and Chezweb integration.
+
+The current shell retains upstream cclsh syntax. POSIX compatibility is a
+later stage; using POSIX operating-system calls does not provide POSIX shell
+syntax. Native Windows needs replacements for Unix process groups, signals,
+terminal controls and descriptor handling; an installer alone cannot supply
+those. WSL can run the Linux build, but is not a native Windows version.
+
+## Sources and licenses
+
+Upstream source at commit `4dbe99164264bf2d53903205e43c2f43e8d50b0f`.
+Original cclsh code uses the ISC license in `LICENSE`. Bundled
+libraries retain their own licenses and notices; see `VENDORED.md` and
+each vendor directory.
+
+The old CCL Makefile is preserved as `Makefile.ccl`, and upstream
+documentation remains in `docs/` and `README.org` for reference. Its
+CCL/Nix/Quicklisp build instructions do not apply to this SBCL fork.

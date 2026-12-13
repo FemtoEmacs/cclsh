@@ -48,10 +48,7 @@ keyword arguments. It may return a string verbatim or NIL to use the default.")
 STATUS selects the status-sigil color. The remaining prompt context is
 accepted so this function obeys the custom renderer protocol."
   (declare (ignore duration-milliseconds columns job-count))
-  (let* ((identity  (format nil "~a@~a"
-                            (prompt--username)
-                            (prompt--hostname)))
-         (package   (format nil "(~a)" (environment--package-name)))
+  (let* ((package   (format nil "(~a)" (environment--package-name)))
          (directory (string-right-trim "/" (namestring (current-directory))))
          (home      (home-directory))
          (shortened (cond ((string= directory home)
@@ -64,8 +61,7 @@ accepted so this function obeys the custom renderer protocol."
                            "/")
                           (t
                            directory))))
-    (format nil "~a ~a ~a ~a "
-            (ansi-colorize identity ':cyan :bold t)
+    (format nil "~a ~a ~a "
             (ansi-colorize package ':magenta :bold t)
             (ansi-colorize shortened ':green :bold t)
             (ansi-colorize "$" (if (zerop status) ':white ':red)))))

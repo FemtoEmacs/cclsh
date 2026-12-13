@@ -13,8 +13,10 @@
 (cffi:defcfun ("kill" terminal--kill) :int (process :int) (signal :int))
 (cffi:defcfun ("signal" terminal--signal) :pointer
   (signal :int) (disposition :pointer))
+;; ioctl's third argument is variadic. On Apple Silicon it must be passed
+;; on the variadic stack, not as a fixed register argument.
 (cffi:defcfun ("ioctl" terminal--ioctl) :int
-  (descriptor :int) (request :unsigned-long) (argument :pointer))
+  (descriptor :int) (request :unsigned-long) &rest)
 
 (defconstant +winsize-ioctl+
   #+(or darwin netbsd freebsd openbsd) #x40087468
@@ -176,7 +178,7 @@
 (defun terminal-size ()
   "Return terminal rows and columns, defaulting to 24 by 80."
   (cffi:with-foreign-object (winsize :unsigned-short 4)
-    (if (zerop (terminal--ioctl *shell-input-fd* +winsize-ioctl+ winsize))
+    (if (zerop (terminal--ioctl *shell-input-fd* +winsize-ioctl+ :pointer winsize))
         (let ((rows (cffi:mem-aref winsize :unsigned-short 0))
               (columns (cffi:mem-aref winsize :unsigned-short 1)))
           (values (if (plusp rows) rows 24)

@@ -625,11 +625,9 @@
 ;;;; -- Prompt customization --
 
 (let* ((*package* (find-package '#:cclsh-user))
-       (prefix   (format nil "~a@~a (CCLSH-USER) "
-                         (cclsh::prompt--username)
-                         (cclsh::prompt--hostname)))
+       (prefix   "(CCLSH-USER) ")
        (prompt   (cclsh::ansi-strip (cclsh:prompt-default :status 0))))
-  (check-equal "default prompt begins with identity and package"
+  (check-equal "default prompt begins with package"
                0
                (search prefix prompt)))
 
@@ -662,9 +660,7 @@
         (cclsh:setenv "CCLSH_PACKAGE" old-package-environment)
         (cclsh::unsetenv "CCLSH_PACKAGE"))))
 
-(let* ((identity (format nil "~a@~a"
-                         (cclsh::prompt--username)
-                         (cclsh::prompt--hostname)))
+(let* ((identity (format nil "(~a)" (cclsh::environment--package-name)))
        (cases
          (list (list "NIL custom prompt selects the default"
                      (lambda (&key &allow-other-keys)

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+destination=$1
+install -d "$destination"
+install -m 644 LICENSE VENDORED.md "$destination/"
+find vendor -type f \( -iname '*license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' -o -path '*/licenses/*' \) | while IFS= read -r source; do
+    install -d "$destination/${source%/*}"
+    install -m 644 "$source" "$destination/$source"
+done

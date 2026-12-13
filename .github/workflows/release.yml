@@ -1,101 +1,75 @@
-name: Release
-
+name: Linux installers
 on:
   push:
-    tags:
-      - "v*"
-
+    tags: ['v*-sbcl.*']
+  workflow_dispatch:
 permissions:
-  checks: write
-  contents: write
-
+  contents: read
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: DeterminateSystems/nix-installer-action@main
-      - name: Verify release metadata
-        run: nix flake check --no-build
-      - name: Build and verify release archive
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sbcl build-essential dpkg-dev
+      - name: Verify version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          fi
+          test -s "release-notes/v$(cat VERSION).md"
+      - name: Compile, test and package
+        run: make package-linux
+      - name: Test the Debian installer and portable installer
+        shell: bash
         run: |
           set -euo pipefail
-          version=${GITHUB_REF_NAME#v}
-          test "$GITHUB_REF_NAME" = "v$version"
-          grep -Eq "^[[:space:]]*:version \"$version\"$" cclsh.asd
-          grep -Fx "(defparameter *cclsh-version* \"$version\"" source/main.lisp
-          test -s "release-notes/v$version.md"
-
-          if ! nix build .#release-artifact --out-link result \
-              --print-build-logs 2>&1 | tee release-build.log
-          then
-            {
-              echo '## Release build failed'
-              echo
-              echo '```text'
-              tail -n 200 release-build.log
-              echo '```'
-            } >>"$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          archive_name="cclsh-$version-linux-x86_64.tar.xz"
-          test -f "result/$archive_name"
-          mkdir dist
-          cp "result/$archive_name" "dist/$archive_name"
-          (
-            cd dist
-            sha256sum "$archive_name" >"$archive_name.sha256"
-          )
-          scripts/verify-release-artifact "dist/$archive_name"
-      - name: Publish failed build log
-        if: failure()
-        uses: actions/github-script@v8
+          base="cclsh-$(cat VERSION)-linux-${{ matrix.arch }}"
+          test "$(dpkg-deb -f "dist/$base.deb" Architecture)" = '${{ matrix.arch }}'
+          sudo apt-get install -y "$PWD/dist/$base.deb"
+          sh tests/standalone.sh /usr/bin/cclsh
+          CCLSH_SAFE=1 build/standalone-pty /usr/bin/cclsh
+          sudo apt-get remove -y cclsh
+          mkdir "$RUNNER_TEMP/bundle"
+          tar -xzf "dist/$base.tar.gz" -C "$RUNNER_TEMP/bundle"
+          sh "$RUNNER_TEMP/bundle/$base/install.sh" "$RUNNER_TEMP/portable"
+          sh tests/standalone.sh "$RUNNER_TEMP/portable/bin/cclsh"
+          CCLSH_SAFE=1 build/standalone-pty "$RUNNER_TEMP/portable/bin/cclsh"
+      - uses: actions/upload-artifact@v4
         with:
-          script: |
-            const fs = require('fs');
-            const log = fs.existsSync('release-build.log')
-              ? fs.readFileSync('release-build.log', 'utf8')
-                  .trimEnd().split('\n').slice(-200).join('\n')
-              : 'The release build did not start.';
-            const jobs = await github.rest.actions.listJobsForWorkflowRun({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: context.runId
-            });
-            const job = jobs.data.jobs.find(
-              ({name}) => name === process.env.GITHUB_JOB);
-            if (!job) {
-              core.setFailed('could not find the current release job');
-              return;
-            }
-            await github.rest.checks.update({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              check_run_id: job.id,
-              output: {
-                title: 'Release build failed',
-                summary: `\`\`\`text\n${log}\n\`\`\``
-              }
-            });
-      - name: Publish GitHub release
+          name: linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: linux
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+          path: dist
+      - name: Publish both architectures together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          notes_file="release-notes/v$version.md"
-          if gh release view "$GITHUB_REF_NAME" \
-              --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1
-          then
-            gh release upload "$GITHUB_REF_NAME" dist/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" dist/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --verify-tag \
-              --notes-file "$notes_file" \
-              --title "cclsh $version"
-          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "cclsh $(cat VERSION) — Linux AMD64 and ARM64" \
+            --notes-file "release-notes/v$(cat VERSION).md" --latest

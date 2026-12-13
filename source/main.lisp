@@ -214,7 +214,7 @@
                     (:abort
                      (setf *last-status* 130))
                     (:line
-                     (when interactive
+                     (when (and interactive (not safe))
                        (history-append line))
                      (let ((executable-p (dispatch-line-executable-p line)))
                        (when (and interactive executable-p)

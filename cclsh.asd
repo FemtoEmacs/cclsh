@@ -6,6 +6,7 @@
   :depends-on ("clinedi" "colordiff" "structlisp"
                #+sbcl "bordeaux-threads"
                #+sbcl "sb-cltl2"
+               #+sbcl "sb-posix"
                #+sbcl "trivial-gray-streams"
                #+sbcl "cffi")
   :components ((:module "source"

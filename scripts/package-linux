@@ -1,0 +1,78 @@
+#!/bin/sh
+# Package native builds only; architecture mismatches must fail, not be relabeled.
+set -eu
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+test "$(uname -s)" = Linux || { echo 'Build Linux packages on Linux.' >&2; exit 1; }
+case $(uname -m) in
+    x86_64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) echo 'Supported Linux architectures: AMD64 and ARM64.' >&2; exit 1 ;;
+esac
+version=$(cat VERSION)
+debversion=$(printf '%s' "$version" | sed 's/-sbcl\./+sbcl./')
+actual=$(CCLSH_SAFE=1 build/cclsh --version)
+case "$actual" in "cclsh $version "*) ;; *) echo "Version mismatch: $actual" >&2; exit 1 ;; esac
+stage=$(mktemp -d "${TMPDIR:-/tmp}/cclsh-package.XXXXXX")
+trap 'rm -rf "$stage"' 0
+mkdir -p "$root/dist" "$stage/deb/DEBIAN" "$stage/metadata/debian"
+make install PREFIX=/usr DESTDIR="$stage/deb"
+cat > "$stage/metadata/debian/control" <<'CONTROL'
+Source: cclsh
+Section: shells
+Priority: optional
+Maintainer: FemtoEmacs <noreply@github.com>
+
+Package: cclsh
+Architecture: any
+Description: Standalone SBCL Common Lisp shell
+CONTROL
+# Ask Debian tooling about the actual ELF dependencies of both deliverables.
+deps=$(cd "$stage/metadata" && dpkg-shlibdeps -O \
+    -e "$stage/deb/usr/bin/cclsh" \
+    -e "$stage/deb/usr/lib/cclsh/libcolorlisp-tree-sitter.so" | sed -n 's/^shlibs:Depends=//p')
+test -n "$deps"
+size=$(du -sk "$stage/deb/usr" | awk '{print $1}')
+cat > "$stage/deb/DEBIAN/control" <<CONTROL
+Package: cclsh
+Version: $debversion
+Architecture: $arch
+Section: shells
+Priority: optional
+Maintainer: FemtoEmacs <noreply@github.com>
+Installed-Size: $size
+Depends: $deps
+Homepage: https://github.com/FemtoEmacs/cclsh
+Description: Standalone SBCL Common Lisp shell
+ Runs external commands and Common Lisp expressions in one shell.
+ Includes the SBCL runtime, Lisp libraries and syntax highlighting.
+ Uses cclsh syntax; POSIX shell syntax is planned for a later version.
+CONTROL
+base=cclsh-$version-linux-$arch
+dpkg-deb --root-owner-group --build "$stage/deb" "$root/dist/$base.deb"
+mkdir -p "$stage/$base/bin" "$stage/$base/lib/cclsh" "$stage/$base/share/cclsh"
+cp "$stage/deb/usr/bin/cclsh" "$stage/$base/bin/"
+cp "$stage/deb/usr/lib/cclsh/libcolorlisp-tree-sitter.so" "$stage/$base/lib/cclsh/"
+cp -R "$stage/deb/usr/share/cclsh/licenses" "$stage/$base/share/cclsh/"
+cp scripts/install-linux-bundle "$stage/$base/install.sh"
+cat > "$stage/$base/README.txt" <<TEXT
+cclsh $version — Linux $arch
+
+Install for your account (no Lisp or compiler required):
+  sh install.sh
+Run:
+  ~/.local/bin/cclsh
+
+Or install elsewhere:
+  sh install.sh /your/prefix
+
+Keep bin, lib and share together if running without installing.
+Compiled on Ubuntu 24.04. Requires a compatible glibc system.
+The Debian package for this build specifies the precise shared-library requirements.
+
+Documentation: https://github.com/FemtoEmacs/cclsh
+This version uses cclsh syntax; POSIX shell syntax is a future stage.
+TEXT
+(cd "$stage" && tar -czf "$root/dist/$base.tar.gz" "$base")
+(cd "$root/dist" && sha256sum "$base.deb" "$base.tar.gz" > "$base.sha256")
+printf 'Created Linux %s packages for cclsh %s\n' "$arch" "$version"

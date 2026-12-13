@@ -1,0 +1,14 @@
+#!/bin/sh
+# Install the precompiled bundle; no SBCL, source checkout or compiler is used.
+set -eu
+cd "$(dirname "$0")"
+prefix=${1:-"$HOME/.local"}
+case "$prefix" in /*) ;; *) echo 'Choose an absolute installation path.' >&2; exit 2 ;; esac
+case $(uname -m) in x86_64|aarch64|arm64) ;; *) echo 'Unsupported CPU architecture.' >&2; exit 2 ;; esac
+# Let the kernel reject a different-architecture executable before copying files.
+CCLSH_SAFE=1 bin/cclsh --version
+install -d "$prefix/bin" "$prefix/lib/cclsh" "$prefix/share/cclsh"
+install -m 755 bin/cclsh "$prefix/bin/cclsh"
+install -m 755 lib/cclsh/libcolorlisp-tree-sitter.so "$prefix/lib/cclsh/"
+cp -R share/cclsh/licenses "$prefix/share/cclsh/"
+printf 'Installed. Start with: %s/bin/cclsh\n' "$prefix"
