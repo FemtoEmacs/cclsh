@@ -18,6 +18,17 @@ otool -L build/cclsh | awk 'NR > 1 && substr($1,1,1)=="/" {print $1}' | while IF
 done
 cp terminal/web/* "$bundle/Contents/Resources/terminal/"
 sh scripts/install-sbcl-licenses "$bundle/Contents/Resources/licenses"
+# An app cannot support an older OS than its bundled runtime or native library.
+minimum_os=$(
+    for binary in "$bundle/Contents/MacOS/cclsh-terminal" "$bundle/Contents/Resources/runtime/"*; do
+        otool -l "$binary" | awk '
+            $1=="cmd" && $2=="LC_BUILD_VERSION" {kind=1}
+            $1=="cmd" && $2=="LC_VERSION_MIN_MACOSX" {kind=2}
+            kind==1 && $1=="minos" {print $2;kind=0}
+            kind==2 && $1=="version" {print $2;kind=0}'
+    done | sort -t . -k1,1n -k2,2n -k3,3n | tail -1
+)
+test -n "$minimum_os"
 version=$(cat VERSION)
 short_version=$(printf "%s" "$version" | sed "s/-.*//")
 cat > "$bundle/Contents/Info.plist" <<PLIST
@@ -32,7 +43,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>$short_version</string>
 <key>CFBundleVersion</key><string>3</string>
 <key>CFBundleIconFile</key><string>CCLSH.icns</string>
-<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSMinimumSystemVersion</key><string>$minimum_os</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSHumanReadableCopyright</key><string>CCLSH — FemtoEmacs; upstream cclsh and bundled libraries retain their licenses.</string>

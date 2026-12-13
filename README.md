@@ -40,6 +40,10 @@ Applications folder:
 - [CCLSH 2.1.0-sbcl.1 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-macos-arm64.zip)
 - [CCLSH 2.1.0-sbcl.1 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.1/cclsh-2.1.0-sbcl.1-macos-amd64.zip)
 
+The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
+requires macOS 15 or newer. Source builds use the OS requirements of your
+installed SBCL and compiler.
+
 The app includes the shell, SBCL and its libraries. These builds are ad-hoc
 signed rather than Apple-notarized; a downloaded copy may need approval
 in macOS System Settings → Privacy & Security. Building locally with the
