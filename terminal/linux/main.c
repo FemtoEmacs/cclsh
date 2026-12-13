@@ -82,6 +82,7 @@ static void release_session(App *app) {
     if(app->timer)g_source_remove(app->timer);
     g_free(app->geometry);g_object_unref(app->terminal);g_free(app);
 }
+static gboolean release_later(gpointer value) { release_session(value);return G_SOURCE_REMOVE; }
 static void destroyed(GtkWidget *widget,gpointer value) {
     (void)widget;App *app=value; app->closing=TRUE;
     if(app->timer){g_source_remove(app->timer);app->timer=0;}
@@ -95,13 +96,13 @@ static void destroyed(GtkWidget *widget,gpointer value) {
 }
 static void child_exited(VteTerminal *terminal,gint status,gpointer value) {
     (void)terminal;App *app=value;app->child=0;
-    if(app->closing){release_session(app);return;}
+    if(app->closing){g_idle_add(release_later,app);return;}
     if(app->test){g_printerr("FAIL independent app: shell exited early (%d)\n",status);exit(1);}
     app->closing=TRUE;
     int page=gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook),app->page);
     if(page>=0)gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook),page);
     if(!gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)))gtk_widget_destroy(app->window);
-    release_session(app);
+    g_idle_add(release_later,app);
 }
 static void type_text(App *app,const char *text){vte_terminal_feed_child(app->terminal,text,-1);}
 static gboolean has_line(const gchar *text,const gchar *target) {
