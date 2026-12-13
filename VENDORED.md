@@ -22,3 +22,7 @@ babel: Quicklisp babel-20260101-git (MIT)
 cffi: Quicklisp cffi-20260101-git (MIT)
 trivial-features: Quicklisp trivial-features-20250622-git (MIT)
 cl-ppcre: copied from the vendored distribution in ~/linkgram; see vendor/cl-ppcre/VENDORED.md and license
+
+SBCL runtime notice: vendor/sbcl-license/COPYING, from SBCL 2.6.11's installed documentation.
+ASDF notice: vendor/asdf-license/COPYING, from https://github.com/fare/asdf/blob/master/header.lisp (MIT).
+These directories contain notices only; the runtime comes from the SBCL used for the build.

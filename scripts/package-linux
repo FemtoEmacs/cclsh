@@ -17,6 +17,8 @@ stage=$(mktemp -d "${TMPDIR:-/tmp}/cclsh-package.XXXXXX")
 trap 'rm -rf "$stage"' 0
 mkdir -p "$root/dist" "$stage/deb/DEBIAN" "$stage/metadata/debian"
 make install PREFIX=/usr DESTDIR="$stage/deb"
+test -s "$stage/deb/usr/share/cclsh/licenses/vendor/sbcl-license/COPYING"
+test -s "$stage/deb/usr/share/cclsh/licenses/vendor/asdf-license/COPYING"
 cat > "$stage/metadata/debian/control" <<'CONTROL'
 Source: cclsh
 Section: shells

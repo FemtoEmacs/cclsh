@@ -4,7 +4,7 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**2.0.0-sbcl.1**.
+**2.0.0-sbcl.2**.
 
 ## Using CCLSH-USER
 
@@ -118,14 +118,14 @@ sequence. Cursor color is controlled by the terminal's settings.
 Another program can change the cursor shape afterward; reload the
 configuration to request it again.
 
-## Linux installers — version 2.0.0-sbcl.1
+## Linux installers — version 2.0.0-sbcl.2
 
 No Lisp installation or compiler is needed. Choose the package for your CPU:
 
 | CPU | Debian/Ubuntu installer | Portable installer |
 | --- | --- | --- |
-| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.0.0-sbcl.1 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-amd64.deb) | [cclsh 2.0.0-sbcl.1 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-amd64.tar.gz) |
-| ARM64 (`aarch64`) | [cclsh 2.0.0-sbcl.1 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-arm64.deb) | [cclsh 2.0.0-sbcl.1 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.1/cclsh-2.0.0-sbcl.1-linux-arm64.tar.gz) |
+| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.0.0-sbcl.2 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-amd64.deb) | [cclsh 2.0.0-sbcl.2 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-amd64.tar.gz) |
+| ARM64 (`aarch64`) | [cclsh 2.0.0-sbcl.2 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-arm64.deb) | [cclsh 2.0.0-sbcl.2 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.0.0-sbcl.2/cclsh-2.0.0-sbcl.2-linux-arm64.tar.gz) |
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your CPU.
 The `.deb` records its required system-library versions; older distributions
@@ -136,7 +136,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in your
 download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./cclsh-2.0.0-sbcl.1-linux-amd64.deb
+sudo apt install ./cclsh-2.0.0-sbcl.2-linux-amd64.deb
 cclsh
 ```
 
@@ -152,7 +152,7 @@ sh install.sh
 ```
 
 All installer downloads and SHA-256 checksums are also available on the
-[version 2.0.0-sbcl.1 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.0.0-sbcl.1).
+[version 2.0.0-sbcl.2 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.0.0-sbcl.2).
 
 ## Build on macOS
 
