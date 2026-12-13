@@ -357,3 +357,20 @@ each vendor directory.
 The old CCL Makefile is preserved as `Makefile.ccl`, and upstream
 documentation remains in `docs/` and `README.org` for reference. Its
 CCL/Nix/Quicklisp build instructions do not apply to this SBCL fork.
+
+### Terminal tabs
+
+Each tab has its own shell, current directory and scrollback. Closing a tab
+leaves the other sessions running. A running foreground command prompts for
+confirmation before its tab is closed.
+
+| Action | macOS | Linux |
+| --- | --- | --- |
+| New tab | Cmd-T | Ctrl-Shift-T |
+| Close tab | Cmd-W | Ctrl-Shift-W |
+| Next tab | Cmd-Shift-] | Ctrl-PageDown |
+| Previous tab | Cmd-Shift-[ | Ctrl-PageUp |
+| New window | Cmd-N | Ctrl-Shift-N |
+
+The File menu on macOS and Terminal menu on Linux also offer these commands.
+On Linux, drag tabs to reorder them or use the × button to close a tab.

@@ -24,7 +24,7 @@ window.terminalClear = ()=>term.clear();
 window.terminalZoom = size=>{term.options.fontSize=size;fit.fit();};
 window.terminalScreen = ()=>{const b=term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i).translateToString(true)+'\n';return s;};
 window.terminalGeometry = ()=>({cols:term.cols,rows:term.rows});
-term.attachCustomKeyEventHandler(event=>!(event.metaKey && ['c','v','a','k','=','+','-','0','n','w','q'].includes(event.key.toLowerCase())));
+term.attachCustomKeyEventHandler(event=>!(event.metaKey && ['c','v','a','k','=','+','-','0','n','t','w','q','[',']'].includes(event.key.toLowerCase())));
 new ResizeObserver(()=>{fit.fit();}).observe(document.getElementById('terminal'));
 document.addEventListener('mousedown',()=>term.focus());
 requestAnimationFrame(()=>{fit.fit();ready=true;bridge({type:'ready',cols:term.cols,rows:term.rows});term.focus();});

@@ -39,6 +39,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
         window.title = "CCLSH"
+        window.tabbingMode = .preferred
+        window.tabbingIdentifier = "org.femtoemacs.cclsh.terminal"
         window.minSize = NSSize(width: 500, height: 300)
         window.delegate = self
         window.isReleasedWhenClosed = false
@@ -181,6 +183,36 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     func zoom(_ delta: Int) { fontSize = delta == 0 ? 16 : max(10,min(36,fontSize + delta)); UserDefaults.standard.set(fontSize, forKey: "fontSize"); js("terminalZoom(\(fontSize))") }
     func type(_ text: String) { js("terminalTestInput(\(quoted(text)))") }
     func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)"); exit(1) }
+    func testTabs() {
+        guard let app=NSApp.delegate as? AppDelegate else { testFail("missing app delegate");return }
+        window.makeKeyAndOrderFront(nil);app.newTab()
+        guard let other=app.sessions.last, other !== self,
+              window.tabbedWindows?.count == 2 else { testFail("new tab not grouped");return }
+        var sent=false
+        let deadline=Date().addingTimeInterval(20)
+        testTimer=Timer.scheduledTimer(withTimeInterval:0.2,repeats:true) { [weak self] timer in
+            guard let self=self else { timer.invalidate();return }
+            if Date()>deadline { self.testFail("tab session timeout");return }
+            other.js("terminalScreen()") { value in
+                guard let text=value as? String else { return }
+                if !sent && text.contains("(CCLSH-USER)") {
+                    sent=true
+                    guard other.pid != self.pid && other.pid>0 else { self.testFail("tabs share a shell");return }
+                    other.type("(+ 700000 321)\r")
+                } else if sent && text.components(separatedBy:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)=="700321"}) {
+                    timer.invalidate();self.testTimer=nil
+                    self.js("terminalScreen()") { first in
+                        guard let first=first as? String, !first.contains("700321") else { self.testFail("tab output leaked");return }
+                        app.previousTab();app.nextTab()
+                        other.window.close()
+                        guard app.sessions.count==1 && self.pid>0 && !self.closed else { self.testFail("closing tab damaged sibling");return }
+                        diagnostic("PASS tabs: separate shells/output, native tab group, switch and close preserve sibling")
+                        self.window.close()
+                    }
+                }
+            }
+        }
+    }
     func testTick() {
         guard Date() < testDeadline else { testFail("timed out at stage \(testStage)"); return }
         js("terminalScreen()") { [weak self] value in
@@ -213,7 +245,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                     self.testStage = 6; self.testTimer?.invalidate(); self.testTimer = nil
                     let finish = {
                         diagnostic("PASS independent app: bundled shell, rendered command/answer order, Unicode, Ctrl-C, resize and PTY geometry")
-                        self.window.close()
+                        self.testTabs()
                     }
                     if let index=CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > index+1 {
                         self.web.takeSnapshot(with: nil) { image, error in
@@ -240,7 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.addItem(.separator());app.addItem(withTitle:"Quit CCLSH",action:#selector(quit),keyEquivalent:"q").target=self
         func menu(_ title:String)->NSMenu { let item=NSMenuItem();let m=NSMenu(title:title);item.submenu=m;bar.addItem(item);return m }
         let file=menu("File");file.addItem(withTitle:"New Window",action:#selector(newWindow),keyEquivalent:"n").target=self
-        file.addItem(withTitle:"Close Window",action:#selector(closeWindow),keyEquivalent:"w").target=self
+        file.addItem(withTitle:"New Tab",action:#selector(newTab),keyEquivalent:"t").target=self
+        file.addItem(withTitle:"Close Tab",action:#selector(closeWindow),keyEquivalent:"w").target=self
         let edit=menu("Edit");edit.addItem(withTitle:"Copy",action:#selector(copyText),keyEquivalent:"c").target=self
         edit.addItem(withTitle:"Paste",action:#selector(pasteText),keyEquivalent:"v").target=self
         edit.addItem(withTitle:"Select All",action:#selector(selectAll),keyEquivalent:"a").target=self
@@ -250,9 +283,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view.addItem(withTitle:"Clear Scrollback",action:#selector(clear),keyEquivalent:"k").target=self
         let windows=menu("Window");NSApp.windowsMenu=windows
         windows.addItem(withTitle:"Minimize",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        let next=windows.addItem(withTitle:"Next Tab",action:#selector(nextTab),keyEquivalent:"]");next.keyEquivalentModifierMask=[.command,.shift];next.target=self
+        let previous=windows.addItem(withTitle:"Previous Tab",action:#selector(previousTab),keyEquivalent:"[");previous.keyEquivalentModifierMask=[.command,.shift];previous.target=self
         newWindow();NSApp.activate(ignoringOtherApps:true)
     }
-    @objc func newWindow() { sessions.append(TerminalWindow(selfTest:CommandLine.arguments.contains("--self-test"))) }
+    @objc func newWindow() { let previous=NSWindow.allowsAutomaticWindowTabbing;NSWindow.allowsAutomaticWindowTabbing=false
+        sessions.append(TerminalWindow(selfTest:CommandLine.arguments.contains("--self-test")))
+        NSWindow.allowsAutomaticWindowTabbing=previous }
+    @objc func newTab() {
+        guard let current=active else { newWindow();return }
+        let session=TerminalWindow()
+        sessions.append(session)
+        current.window.addTabbedWindow(session.window,ordered:.above)
+        session.window.makeKeyAndOrderFront(nil)
+    }
+    @objc func nextTab() { active?.window.selectNextTab(nil) }
+    @objc func previousTab() { active?.window.selectPreviousTab(nil) }
     @objc func closeWindow() { active?.window.performClose(nil) }
     @objc func quit() { for session in sessions { if !session.windowShouldClose(session.window) { return } }; for session in Array(sessions) { session.window.close() };NSApp.terminate(nil) }
     @objc func copyText() { active?.copySelection() }
