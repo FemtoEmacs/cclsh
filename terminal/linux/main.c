@@ -71,7 +71,7 @@ static gboolean interrupt_child(gpointer value){App *app=value;type_text(app,"\0
 static gboolean test_tick(gpointer value) {
     App *app=value;
     if(g_get_monotonic_time()>app->deadline){g_printerr("FAIL independent app at stage %d\n",app->stage);exit(1);}
-    gchar *text=vte_terminal_get_text(app->terminal,NULL,NULL,NULL);
+    gchar *text=vte_terminal_get_text_format(app->terminal,VTE_FORMAT_TEXT);
     if(!text)return G_SOURCE_CONTINUE;
     switch(app->stage) {
     case 0:if(strstr(text,"(CCLSH-USER)")&&strstr(text,"$")){app->stage=1;type_text(app,"(+ 123000 456)\r");}break;

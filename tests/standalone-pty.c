@@ -70,6 +70,16 @@ static void expect_text(const char *text) {
         }
     }
 }
+/* Wait for the actual foreground job, rather than assuming it has started
+   after a fixed sleep. Slow CI renderers may still be processing the input. */
+static void wait_for_foreground_job(void) {
+    for (int i=0;i<2000;i++) {
+        pid_t foreground=tcgetpgrp(fd);
+        if (foreground>0 && foreground!=child) return;
+        struct timespec tick={0,10000000};nanosleep(&tick,NULL);
+    }
+    fail("command did not become the foreground job");
+}
 int main(int argc, char **argv) {
     struct winsize size = {24, 100, 0, 0};
     if (argc != 2) return 2;
@@ -93,7 +103,8 @@ int main(int argc, char **argv) {
     expect_text("$");
     send_text("sleep 30\r");
     struct timespec pause = {0, 400000000};
-    nanosleep(&pause, NULL);
+    expect_text("\033]133;C\033\\");
+    wait_for_foreground_job();
     send_text("\003");
     expect_text("$");
     size.ws_col = 65; size.ws_row = 18;
