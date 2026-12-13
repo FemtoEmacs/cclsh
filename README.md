@@ -47,8 +47,7 @@ commands below also creates the application.
 
 ## Using CCLSH-USER
 
-Start the shell with `~/.local/bin/cclsh` (or `cclsh` if it is on your
-PATH). Its prompt looks like this:
+Open the **CCLSH** application. Its prompt looks like this:
 
 ```text
 (CCLSH-USER) ~/cclsh $
@@ -176,8 +175,9 @@ download folder and install the matching package. For AMD64:
 
 ```sh
 sudo apt install ./cclsh-2.1.0-sbcl.1-linux-amd64.deb
-cclsh
 ```
+
+Then open **CCLSH** from your applications menu.
 
 For ARM64, substitute `arm64` for `amd64`. Remove a Debian installation with
 `sudo apt remove cclsh`.
@@ -187,16 +187,18 @@ enter its folder, and run:
 
 ```sh
 sh install.sh
-~/.local/bin/cclsh
 ```
+
+Then open **CCLSH** from your applications menu. The portable window requires
+GTK 3 and VTE 2.91 system libraries; the `.deb` installs these automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
 [version 2.1.0-sbcl.1 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.1.0-sbcl.1).
 
 ## Build on macOS
 
-Install Apple's command-line tools (`xcode-select --install`), SBCL
-and make.
+Install Apple's command-line tools (`xcode-select --install`, including Swift),
+SBCL and make.
 
 If you use Homebrew, `brew install sbcl` supplies SBCL. Apple's
 command-line tools already include make and a C compiler.
@@ -303,7 +305,7 @@ highlighting. A clean-home test restricts PATH to system commands, so
 neither SBCL nor Quicklisp can be used by the executable. A C test
 opens a real terminal and checks interactive evaluation, Ctrl-C while
 a child runs, terminal resizing and Ctrl-D exit. It also checks exact
-terminal\ndimensions and rejects excessive prompt padding that would
+terminal dimensions and rejects excessive prompt padding that would
 scroll answers away. Every wait has a timeout.
 
 Graphical checks also start the independent application, verify rendered
