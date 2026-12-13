@@ -127,9 +127,8 @@ file, useful if a configuration mistake prevents normal startup.
 ### Cursor appearance
 
 The **prompt** is the text before your input; the **cursor** is the
-block or bar marking where you type. You can change the cursor's
-shape, blinking and color in your terminal application's settings (for
-example, iTerm or Ghostty).
+block or bar marking where you type. CCLSH starts with a block cursor.
+Configure its shape and blinking in your startup file, as shown below.
 
 You can also request a cursor shape from `startup.lisp`. For a steady
 block, add:
@@ -152,7 +151,7 @@ The space before `q` is required. Change `2` to choose another shape:
 | 0 | Terminal default |
 
 These requests work in terminals supporting the cursor-style escape
-sequence. Cursor color is controlled by the terminal's settings.
+sequence. Cursor color follows the application's theme.
 Another program can change the cursor shape afterward; reload the
 configuration to request it again.
 

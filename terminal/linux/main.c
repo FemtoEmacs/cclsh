@@ -16,7 +16,7 @@ typedef struct {
     VteTerminal *terminal;
     GPid child;
     int font_size, stage;
-    gboolean test;
+    gboolean test, closing;
     guint timer;
     gint64 deadline;
     gchar *geometry, *executable;
@@ -51,13 +51,14 @@ static gboolean confirm_close(GtkWidget *window,GdkEvent *event,gpointer value) 
     return FALSE;
 }
 static void destroyed(GtkWidget *widget,gpointer value) {
-    (void)widget;App *app=value;
+    (void)widget;App *app=value; app->closing=TRUE;
     if(app->timer){g_source_remove(app->timer);app->timer=0;}
     if(app->child>0)kill(app->child,SIGHUP);
     gtk_main_quit();
 }
 static void child_exited(VteTerminal *terminal,gint status,gpointer value) {
     (void)terminal;App *app=value;app->child=0;
+    if(app->closing)return;
     if(app->test){g_printerr("FAIL independent app: shell exited early (%d)\n",status);exit(1);}
     gtk_widget_destroy(app->window);
 }
@@ -88,7 +89,7 @@ static gboolean test_tick(gpointer value) {
     }break;
     case 5:if(has_line(text,app->geometry)) {
         g_print("PASS independent app: rendered command/answer order, Unicode, Ctrl-C, resize and PTY geometry\n");
-        app->stage=6;app->timer=0;gtk_widget_destroy(app->window);g_free(text);return G_SOURCE_REMOVE;
+        app->stage=6;app->timer=0;app->closing=TRUE;gtk_widget_destroy(app->window);g_free(text);return G_SOURCE_REMOVE;
     }break;
     default:break;
     }
