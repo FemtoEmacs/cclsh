@@ -14,7 +14,7 @@ cp -R share/cclsh/licenses "$prefix/share/cclsh/"
 install -m 755 bin/cclsh-terminal "$prefix/bin/cclsh-terminal"
 install -d "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps"
 install -m 644 share/icons/hicolor/scalable/apps/org.femtoemacs.cclsh.svg "$prefix/share/icons/hicolor/scalable/apps/"
-escaped=$(printf '%s' "$prefix/bin/cclsh-terminal" | sed 's/\/\\/g; s/"/\"/g; s/\$/\$/g; s/`/\`/g; s/%/%%/g')
+escaped=$(printf '%s' "$prefix/bin/cclsh-terminal" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g; s/%/%%/g')
 while IFS= read -r line; do
     case "$line" in Exec=*) printf 'Exec="%s"\n' "$escaped" ;; Icon=*) printf 'Icon=%s/share/icons/hicolor/scalable/apps/org.femtoemacs.cclsh.svg\n' "$prefix" ;; *) printf '%s\n' "$line" ;; esac
 done < share/applications/org.femtoemacs.cclsh.desktop > "$prefix/share/applications/org.femtoemacs.cclsh.desktop"
