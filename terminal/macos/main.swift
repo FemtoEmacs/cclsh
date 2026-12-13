@@ -297,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         current.window.addTabbedWindow(session.window,ordered:.above)
         session.window.makeKeyAndOrderFront(nil)
     }
+    @objc func newWindowForTab(_ sender: Any?) { newTab() }
     @objc func nextTab() { active?.window.selectNextTab(nil) }
     @objc func previousTab() { active?.window.selectPreviousTab(nil) }
     @objc func closeWindow() { active?.window.performClose(nil) }
