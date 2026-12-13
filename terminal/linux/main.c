@@ -131,16 +131,16 @@ static gboolean test_tick(gpointer value) {
     }break;
     case 5:if(has_line(text,app->geometry)) {
         g_print("PASS independent app: rendered command/answer order, Unicode, Ctrl-C, resize and PTY geometry\n");
-        App *owner=app->owner;owner->test=FALSE;add_tab(NULL,owner);owner->test=TRUE;
-        app->peer=selected(owner);app->stage=6;
-        if(app->peer==app){g_printerr("FAIL tabs: no second tab\n");exit(1);}
-
+        type_text(app,"(tab)\r");app->stage=6;
     }break;
     case 6:{
-        gchar *other=vte_terminal_get_text_format(app->peer->terminal,VTE_FORMAT_TEXT);
-        if(other && strstr(other,"(CCLSH-USER)") && app->peer->child>0) {
-            if(app->peer->child==app->child){g_printerr("FAIL tabs: shared shell\n");exit(1);}
-            app->stage=7;type_text(app->peer,"(+ 700000 321)\r");
+        App *peer=selected(app->owner);
+        if(peer==app)break;
+        app->peer=peer;
+        gchar *other=vte_terminal_get_text_format(peer->terminal,VTE_FORMAT_TEXT);
+        if(other && strstr(other,"(CCLSH-USER)") && peer->child>0) {
+            if(peer->child==app->child){g_printerr("FAIL tabs: shared shell\n");exit(1);}
+            app->stage=7;type_text(peer,"(+ 700000 321)\r");
         }
         g_free(other);
     }break;
@@ -148,15 +148,15 @@ static gboolean test_tick(gpointer value) {
         gchar *other=vte_terminal_get_text_format(app->peer->terminal,VTE_FORMAT_TEXT);
         if(other && has_line(other,"700321")) {
             if(strstr(text,"700321")){g_printerr("FAIL tabs: output leaked\n");exit(1);}
-            previous_tab(NULL,app->owner);next_tab(NULL,app->owner);
-            close_tab(NULL,app->peer);app->peer=NULL;app->stage=8;
-            type_text(app,"(+ 800000 123)\r");
+            type_text(app->peer,"(ptab)\r");app->stage=8;
         }
         g_free(other);
     }break;
-    case 8:if(has_line(text,"800123")) {
-        if(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook))!=1){g_printerr("FAIL tabs: close failed\n");exit(1);}
-        g_print("PASS tabs: separate shells/output, switching and close preserve sibling\n");
+    case 8:if(selected(app->owner)==app){type_text(app,"(ntab)\r");app->stage=9;}break;
+    case 9:if(selected(app->owner)==app->peer){type_text(app->peer,"(xtab)\r");app->peer=NULL;app->stage=10;}break;
+    case 10:if(gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook))==1){type_text(app,"(+ 800000 123)\r");app->stage=11;}break;
+    case 11:if(has_line(text,"800123")) {
+        g_print("PASS Lisp tabs: (tab), (ptab), (ntab), (xtab), separate shells/output and surviving sibling\n");
         app->timer=0;app->closing=TRUE;gtk_widget_destroy(app->window);g_free(text);return G_SOURCE_REMOVE;
     }break;
     default:break;
@@ -187,10 +187,21 @@ static void close_tab(GtkWidget *widget,gpointer value) {
     if(page>=0)gtk_notebook_remove_page(GTK_NOTEBOOK(app->notebook),page);
     if(!gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)))gtk_widget_destroy(app->window);
 }
+static void tab_action(VteTerminal *terminal,gpointer value) {
+    App *app=value;const char *title=vte_terminal_get_window_title(terminal);
+    if(!title || app->closing)return;
+    if(g_str_has_prefix(title,"CCLSH:tab:"))add_tab(NULL,app->owner);
+    else if(g_str_has_prefix(title,"CCLSH:xtab:")) {
+        int page=gtk_notebook_page_num(GTK_NOTEBOOK(app->notebook),app->page);
+        if(page>=0)gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),page);
+        close_tab(NULL,app);
+    } else if(g_str_has_prefix(title,"CCLSH:ntab:"))next_tab(NULL,app->owner);
+    else if(g_str_has_prefix(title,"CCLSH:ptab:"))previous_tab(NULL,app->owner);
+}
 static void add_tab(GtkWidget *widget,gpointer value) {
     (void)widget;App *owner=value;if(owner->owner)owner=owner->owner;
     App *app=g_new0(App,1);app->owner=owner;app->window=owner->window;app->notebook=owner->notebook;
-    app->font_size=16;app->test=owner->test;app->executable=owner->executable;
+    app->font_size=16;app->test=owner->test && gtk_notebook_get_n_pages(GTK_NOTEBOOK(owner->notebook))==0;app->executable=owner->executable;
     gchar *directory=g_path_get_dirname(owner->executable),*shell=g_build_filename(directory,"cclsh",NULL);
     app->terminal=VTE_TERMINAL(vte_terminal_new());g_object_ref_sink(app->terminal);
     GdkRGBA background,foreground;gdk_rgba_parse(&background,"#fafafa");gdk_rgba_parse(&foreground,"#202124");
@@ -211,6 +222,7 @@ static void add_tab(GtkWidget *widget,gpointer value) {
     gtk_notebook_set_tab_reorderable(GTK_NOTEBOOK(app->notebook),scroll,TRUE);
     gtk_widget_show_all(scroll);gtk_notebook_set_current_page(GTK_NOTEBOOK(app->notebook),page);
 
+    g_signal_connect(app->terminal,"window-title-changed",G_CALLBACK(tab_action),app);
     g_signal_connect(app->terminal,"child-exited",G_CALLBACK(child_exited),app);
     gtk_widget_show_all(app->window);gtk_widget_grab_focus(GTK_WIDGET(app->terminal));
     gchar **environment=g_get_environ();environment=g_environ_setenv(environment,"TERM","xterm-256color",TRUE);

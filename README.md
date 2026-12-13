@@ -374,3 +374,14 @@ confirmation before its tab is closed.
 
 The File menu on macOS and Terminal menu on Linux also offer these commands.
 On Linux, drag tabs to reorder them or use the × button to close a tab.
+
+You can also control tabs with Lisp forms at the CCLSH prompt:
+
+| Lisp command | Action |
+| --- | --- |
+| `(tab)` | Open a new tab |
+| `(xtab)` | Close the current tab |
+| `(ntab)` | Switch to the next tab |
+| `(ptab)` | Switch to the previous tab |
+
+These commands work in the CCLSH application on macOS and Linux.

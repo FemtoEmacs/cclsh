@@ -309,3 +309,27 @@
                (load bootstrap :verbose nil :external-format ':utf-8)
                (funcall (find-symbol "INSTALL" '#:quicklisp-quickstart))
                t))))))
+
+;;; Terminal application controls. OSC titles carry a reserved, exact command;
+;;; the graphical frontends consume it instead of displaying it as a title.
+(defvar *terminal-tab-serial* 0)
+
+(defun terminal-tab-action (action)
+  (unless (equal (getenv "TERM_PROGRAM") "CCLSH")
+    (error "Tab commands require the CCLSH terminal application."))
+  (format t "~c]2;CCLSH:~a:~d~c" #\Escape action (incf *terminal-tab-serial*) (code-char 7))
+  (finish-output)
+  (values))
+
+(defcommand tab ()
+  "Open a new terminal tab (Cmd-T on macOS)."
+  (terminal-tab-action "tab"))
+(defcommand xtab ()
+  "Close this terminal tab (Cmd-W on macOS)."
+  (terminal-tab-action "xtab"))
+(defcommand ntab ()
+  "Select the next terminal tab."
+  (terminal-tab-action "ntab"))
+(defcommand ptab ()
+  "Select the previous terminal tab."
+  (terminal-tab-action "ptab"))

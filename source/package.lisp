@@ -106,6 +106,7 @@
            #:z
            #:zi
            #:exit
+           #:tab #:xtab #:ntab #:ptab
            #:rehash
              #:commands
              #:help

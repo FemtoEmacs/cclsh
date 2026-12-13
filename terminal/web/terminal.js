@@ -30,3 +30,5 @@ document.addEventListener('mousedown',()=>term.focus());
 requestAnimationFrame(()=>{fit.fit();ready=true;bridge({type:'ready',cols:term.cols,rows:term.rows});term.focus();});
 // Used by the app's integration test to exercise the same input/PTY bridge as typing.
 window.terminalTestInput = text=>queue(new TextEncoder().encode(text));
+
+term.onTitleChange(title=>{const match=/^CCLSH:(tab|xtab|ntab|ptab):[0-9]+$/.exec(title);if(match)bridge({type:'tab-action',action:match[1]});});

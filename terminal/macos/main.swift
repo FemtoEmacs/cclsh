@@ -67,6 +67,15 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
             guard pid == 0, let cols = value["cols"] as? Int, let rows = value["rows"] as? Int else { return }
             start(cols: cols, rows: rows)
             js("terminalZoom(\(fontSize))")
+        case "tab-action":
+            guard let action=value["action"] as? String, let app=NSApp.delegate as? AppDelegate else { return }
+            switch action {
+            case "tab": window.makeKeyAndOrderFront(nil);app.newTab()
+            case "xtab": window.performClose(nil)
+            case "ntab": window.selectNextTab(nil)
+            case "ptab": window.selectPreviousTab(nil)
+            default: break
+            }
         case "input":
             guard let text = value["data"] as? String, let data = Data(base64Encoded: text), data.count <= 16384,
                   let id = value["id"] as? Int else { return }
@@ -185,30 +194,50 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)"); exit(1) }
     func testTabs() {
         guard let app=NSApp.delegate as? AppDelegate else { testFail("missing app delegate");return }
-        window.makeKeyAndOrderFront(nil);app.newTab()
-        guard let other=app.sessions.last, other !== self,
-              window.tabbedWindows?.count == 2 else { testFail("new tab not grouped");return }
-        var sent=false
-        let deadline=Date().addingTimeInterval(20)
+        window.makeKeyAndOrderFront(nil);type("(tab)\r")
+        var stage=0
+        var other:TerminalWindow?
+        let deadline=Date().addingTimeInterval(25)
         testTimer=Timer.scheduledTimer(withTimeInterval:0.2,repeats:true) { [weak self] timer in
             guard let self=self else { timer.invalidate();return }
-            if Date()>deadline { self.testFail("tab session timeout");return }
-            other.js("terminalScreen()") { value in
+            if Date()>deadline { self.testFail("Lisp tab commands timed out at stage \(stage)");return }
+            if stage==0 {
+                if app.sessions.count==2 {
+                    other=app.sessions.last
+                    guard other !== self, self.window.tabbedWindows?.count==2 else { self.testFail("tab not grouped");return }
+                    stage=1
+                }
+                return
+            }
+            guard let second=other else { return }
+            if stage==3 {
+                if app.active === self { stage=4;self.type("(ntab)\r") };return
+            }
+            if stage==4 {
+                if app.active === second { stage=5;second.type("(xtab)\r") };return
+            }
+            if stage==5 {
+                if app.sessions.count==1 {
+                    guard !self.closed && self.pid>0 else { self.testFail("closing tab damaged sibling");return }
+                    stage=6;self.type("(+ 800000 123)\r")
+                };return
+            }
+            let target=stage==6 ? self : second
+            target.js("terminalScreen()") { value in
                 guard let text=value as? String else { return }
-                if !sent && text.contains("(CCLSH-USER)") {
-                    sent=true
-                    guard other.pid != self.pid && other.pid>0 else { self.testFail("tabs share a shell");return }
-                    other.type("(+ 700000 321)\r")
-                } else if sent && text.components(separatedBy:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)=="700321"}) {
-                    timer.invalidate();self.testTimer=nil
-                    self.js("terminalScreen()") { first in
-                        guard let first=first as? String, !first.contains("700321") else { self.testFail("tab output leaked");return }
-                        app.previousTab();app.nextTab()
-                        other.window.close()
-                        guard app.sessions.count==1 && self.pid>0 && !self.closed else { self.testFail("closing tab damaged sibling");return }
-                        diagnostic("PASS tabs: separate shells/output, native tab group, switch and close preserve sibling")
-                        self.window.close()
+                if stage==1 && text.contains("(CCLSH-USER)") {
+                    guard second.pid>0 && second.pid != self.pid else { self.testFail("tabs share shell");return }
+                    stage=2;second.type("(+ 700000 321)\r")
+                } else if stage==2 && text.components(separatedBy:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)=="700321"}) {
+                    stage=3
+                    self.js("terminalScreen()") { original in
+                        guard let original=original as? String, !original.contains("700321") else { self.testFail("tab output leaked");return }
+                        second.type("(ptab)\r")
                     }
+                } else if stage==6 && text.components(separatedBy:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)=="800123"}) {
+                    stage=7;timer.invalidate();self.testTimer=nil
+                    diagnostic("PASS Lisp tabs: (tab), (ptab), (ntab), (xtab), separate shells/output and surviving sibling")
+                    self.window.close()
                 }
             }
         }
