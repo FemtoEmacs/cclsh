@@ -108,6 +108,81 @@ Hook failures are reported without rolling back cd or skipping later hooks."
     0))
 
 
+;;; Directory stack
+
+(defvar *directory-stack* nil
+  "Directories saved by pushd, most recent first. The current directory
+   is not on it; dirs shows it first.")
+
+(defun directory--show-stack ()
+  "Print the current directory followed by the stack on one line."
+  (format t "~{~a~^ ~}~%"
+          (cons (directory-namestring-clean (current-directory))
+                *directory-stack*))
+  (force-output)
+  (values))
+
+(defun directory--report (control &rest arguments)
+  "Print a red diagnostic built from CONTROL and ARGUMENTS."
+  (format *error-output* "~a~%"
+          (terminal-colorize (apply #'format nil control arguments) ':red))
+  (force-output *error-output*)
+  (values))
+
+(defcommand pushd (&optional target)
+  "Save the current directory on the directory stack and change to
+   TARGET. Without TARGET exchange the current directory with the top
+   of the stack. Prints the stack like dirs."
+  (let ((old (directory-namestring-clean (current-directory))))
+    (cond ((and (null target) (null *directory-stack*))
+           (directory--report "pushd: no other directory")
+           1)
+          ((null target)
+           (let ((top (first *directory-stack*)))
+             (cond ((zerop (cd top))
+                    (setf (first *directory-stack*) old)
+                    (directory--show-stack)
+                    0)
+                   (t 1))))
+          ((zerop (cd target))
+           (push old *directory-stack*)
+           (directory--show-stack)
+           0)
+          (t 1))))
+
+(defcommand popd ()
+  "Remove the top directory from the directory stack and change to it.
+   Prints the remaining stack like dirs."
+  (cond ((null *directory-stack*)
+         (directory--report "popd: directory stack empty")
+         1)
+        ((zerop (cd (first *directory-stack*)))
+         (pop *directory-stack*)
+         (directory--show-stack)
+         0)
+        (t 1)))
+
+(defcommand dirs (&rest options)
+  "Show the directory stack, current directory first. dirs -v numbers
+   the entries one per line; dirs -c clears the stack."
+  (cond ((null options)
+         (directory--show-stack)
+         0)
+        ((equal options '("-c"))
+         (setf *directory-stack* nil)
+         0)
+        ((equal options '("-v"))
+         (loop for directory in (cons (directory-namestring-clean
+                                       (current-directory))
+                                      *directory-stack*)
+               for index from 0
+               do (format t "~2d  ~a~%" index directory))
+         0)
+        (t
+         (directory--report "dirs: the supported options are -c and -v")
+         2)))
+
+
 ;;; Zoxide
 
 (defun zoxide--resolve-program ()

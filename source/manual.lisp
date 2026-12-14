@@ -49,6 +49,7 @@ immediately. rehash drops all caches.")
 
   ~ and ~/x      home directory, only at the start of a word
   $VAR ${VAR}    environment variables, empty when unset
+  $? $$          last exit status, the shell's process id
   * and ?        globs, matched per path segment
   \\x             escape: \\  joins words, \\* is a literal star
 
@@ -100,7 +101,9 @@ print their values one per line.
 Undefined calls are caught before their arguments run. Unbalanced
 forms, open strings and trailing backslashes continue on the next line
 under a ... prompt. *last-status* holds the last exit status. Errors
-print red and return to the prompt; the CCL debugger is never entered.
+print red and return to the prompt; the debugger is never entered, so
+(break) and invoke-debugger report and return status 1, and Ctrl-C
+during a long evaluation interrupts it with status 130.
 Output missing a final newline gets a reverse video ⏎ marker, fish
 style:
 
@@ -260,6 +263,10 @@ see jobs.")
   fg                       resume the current job in the foreground
   bg %2                    resume a stopped job in the background
   fg %ma                   specs: %2, 2, %+, %-, %prefix
+  kill %1                  send TERM to a job; kill -INT %2,
+                           kill -s HUP 4242, kill -l lists signals
+  wait                     wait for every running job; wait %1
+                           returns the job's exit status
   disown build             forget a job by id or command substring
 
  Disown removes a job from shell management without signaling it. The job
@@ -272,7 +279,7 @@ Ctrl-Z stops a whole pipeline as one job; a capture continues through
 Ctrl-Z with a notice, since the shell itself is reading its output.
 
 Standalone builtins and Lisp forms run inside the shell process, so &
-reports an error for them. Builtin stages inside pipe are controlled
+reports an error for them, before anything is evaluated. Builtin stages inside pipe are controlled
 with the rest of their pipeline and can be stopped and resumed. Ctrl-Z
 during another busy Lisp evaluation stops the shell itself, so avoid
 that one. exit with stopped jobs warns once, exit again to leave anyway.
@@ -404,8 +411,12 @@ CCLSH_SAFE=1 skips startup.lisp and history entirely, the escape hatch
 when user state misbehaves. The repository's examples/startup.lisp is
 a sanitized login-safe starting point.")
 
-    ("directories" "directory hooks and zoxide"
-     "Register a function to observe every successful directory change:
+    ("directories" "directory stack, hooks and zoxide"
+     "pushd DIR saves the current directory and changes to DIR; pushd alone
+swaps with the saved one; popd returns to the last saved directory; dirs
+shows the stack (dirs -v numbered, dirs -c clears it).
+
+Register a function to observe every successful directory change:
 
   (defun announce-directory (old new)
     (format t \"moved from ~a to ~a~%\" old new))
@@ -534,6 +545,15 @@ The same built-in manual is available without starting a shell:
 
 Manual section arguments are passed directly to the help builtin. Use
 cclsh -- help to run a script file literally named help.
+
+A -c string may hold several lines; they run one after another, like a
+script. In scripts and -c strings, Lisp code reading *standard-input*
+reads the shell's standard input, not the following script lines.
+
+source FILE (or . FILE) runs a script inside the current shell, so its
+cd, exports and definitions persist. type NAME tells whether NAME is a
+builtin, a program in PATH or a Lisp function. umask shows or sets the
+file creation mask; history lists the session's history.
 
 Lines whose first non-whitespace character is ; are comments in every
 mode. They may be indented and preserve the preceding exit status.

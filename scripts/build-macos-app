@@ -3,6 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin
 bundle=build/CCLSH.app
+# Fresh inodes avoid stale macOS code-signature caches after rebuilding.
+rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/terminal" "$bundle/Contents/Resources/runtime" build/swift-cache
 cc -O2 -Wall -Wextra -Werror -mmacosx-version-min=12.0 -c terminal/pty.c -o build/terminal-pty.o
 swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx12.0" -module-cache-path build/swift-cache \

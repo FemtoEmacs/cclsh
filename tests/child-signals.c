@@ -4,7 +4,7 @@
 
 int main(void)
 {
-    const int signals[] = {SIGTTIN, SIGTTOU, SIGTSTP};
+    const int signals[] = {SIGTTIN, SIGTTOU, SIGTSTP, SIGPIPE};
     unsigned int index;
     for (index = 0; index < sizeof(signals) / sizeof(signals[0]); index++) {
         struct sigaction action;

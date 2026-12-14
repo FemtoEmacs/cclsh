@@ -819,9 +819,18 @@ has started, so an asynchronous task abort cannot leave an unowned child."
       (when (first process-cell)
         (shell-process-kill-reap (first process-cell))))))
 
+(defun pipeline--debugger-error (condition hook)
+  "Debugger hook for builtin stage threads: turn a debugger entry such as
+   (break) into an ordinary error, which the stage reports as a failure,
+   instead of letting it end the whole shell."
+  (declare (ignore hook))
+  (error "~a" condition))
+
 (defun pipeline--invoke-builtin (stage)
   "Run an inline closure or a named command with STAGE's streams bound."
-  (let ((target (pipeline-stage-target stage)))
+  (let ((target (pipeline-stage-target stage))
+        (*debugger-hook* #'pipeline--debugger-error)
+        #+sbcl (sb-ext:*invoke-debugger-hook* #'pipeline--debugger-error))
     (etypecase target
       (function (command-result-status (funcall target)))
       (command (command-execute-builtin target (pipeline-stage-arguments stage))))))

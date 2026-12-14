@@ -1,0 +1,313 @@
+# Bugs found by the larger test suite
+
+This report covers the second bug search, made after sbcl-sh-1.1 (git
+838f1c9). It lists the defects found, how each was fixed, the commands
+that were added, and the behaviours that were checked and left as they
+are. [command-suite.md](command-suite.md) has the first search (NUL
+truncation, stopped jobs hanging on `bg`, unfinished quotes).
+
+## Results
+
+```lisp
+((suite                         groups  assertions  failed)
+ ("unmodified sbcl-sh-1.1"          56         381      17)
+ ("fixed working tree"              56         489       0))
+```
+
+The command suite was run with `CCLSH_TEST_BINARY=... sbcl --script
+tests/run-commands.lisp`, as [COMMAND-TESTS.md](../COMMAND-TESTS.md)
+explains. On the fixed tree, `tests/standalone.sh`,
+`build/standalone-pty`, `tests/desktop-installer.sh` and
+`tests/lisp-completion.lisp` also pass (Linux, SBCL 2.6.11). The
+graphical check (`check-app`) still has to pass on macOS with `make
+check`.
+
+## Confirmed defects
+
+Each defect has a named regression in `tests/commands.lisp`. Interactive
+ones are also checked in `tests/standalone-pty.c`.
+
+### 1. `(break)` killed the shell
+
+- **Seen:** `(break)` or `(invoke-debugger c)` printed an SBCL
+  backtrace, then "unhandled condition in --disable-debugger mode,
+  quitting". This happened in every mode, including the interactive
+  shell. The same happened inside a `(:lisp ...)` pipeline stage.
+- **Cause:** the standard requires `break` to bypass `*debugger-hook*`,
+  so only `sb-ext:*invoke-debugger-hook*` runs, and it still held the
+  `--disable-debugger` value, which quits. The CCL code used
+  `*break-hook*`, which the SBCL compatibility layer defines as a dummy
+  variable.
+- **Fix:** `dispatch-line` binds both hooks around every line. The hook
+  prints the condition and returns status 1. `pipeline--invoke-builtin`
+  binds them in each stage thread, turning debugger entry into an
+  ordinary stage error.
+- **Tests:** `break-reports-instead-of-quitting`; PTY: `(break)`, then
+  the shell is still alive.
+
+### 2. `exit` accepted any argument
+
+- **Seen:** `exit abc` exited with 0; `exit 12abc` exited with 12.
+- **Fix:** the argument must be a whole integer; codes wrap modulo 256.
+  Anything else prints "numeric argument required", returns 2, and the
+  shell keeps running.
+- **Test:** `exit-rejects-non-integer-status`.
+
+### 3. `&` after a Lisp form ran the form
+
+- **Seen:** `(write-line "x") &` printed `x`, then failed with "The
+  variable & is unbound". The manual says `&` reports an error for Lisp.
+- **Fix:** a final standalone `&` token is detected before evaluation,
+  by reading the line with `*read-suppress*`. A `&` inside a string or a
+  comment does not count.
+- **Test:** `lisp-background-rejected-before-evaluation`.
+
+### 4. `cclsh -c` joined its lines
+
+- **Seen:** `cclsh -c $'echo a\necho b'` printed `a echo b`.
+- **Fix:** a `-c` string is read line by line, like a script. A Lisp
+  form may still span several lines, and `exit` stops the rest.
+- **Test:** `command-string-runs-every-line`.
+
+### 5. Scripts read their own text as standard input
+
+- **Seen:** `(read-line)` in a script returned the next script line,
+  which was then never executed.
+- **Fix:** scripts and `-c` strings are read from their own stream.
+  `*standard-input*` stays the process's input.
+- **Test:** `script-stdin-is-process-input`.
+
+### 6. Children inherited SIGPIPE ignored
+
+- **Seen:** `(pipe (yes) (head "-1"))` printed "yes: standard output:
+  Broken pipe". The children's signal status showed SIGPIPE ignored.
+- **Fix:** the SBCL `posix_spawn` call resets SIGPIPE to default, as it
+  already did for SIGTTIN, SIGTTOU and SIGTSTP. The CCL backend already
+  did this.
+- **Tests:** `children-get-default-sigpipe`; `tests/child-signals.c` now
+  also checks SIGPIPE.
+
+### 7. Executables without `#!` failed
+
+- **Seen:** an executable file holding only `echo hi` failed with
+  "Cannot spawn ...: errno 8" and status 1.
+- **Fix:** on ENOEXEC the program is run with /bin/sh, as POSIX shells
+  do. This is done in both the SBCL and CCL backends. Launch errors now
+  show the system's message (`strerror`) and return 126.
+- **Test:** `executable-without-shebang-and-permissions`.
+
+### 8. A non-executable file was "command not found"
+
+- **Seen:** `./notes.sh` without execute permission reported "command
+  not found" with status 127.
+- **Fix:** an existing file that is not a directory now reports
+  "permission denied" with status 126. A missing file is still 127.
+- **Test:** `executable-without-shebang-and-permissions`.
+
+### 9. Unreadable messages for incomplete Lisp and Ctrl-C
+
+- **Seen:** incomplete Lisp at the end of a script printed "end of file
+  on #<dynamic-extent STRING-INPUT-STREAM (unavailable) ...>". Ctrl-C
+  during a long evaluation printed "Interactive interrupt at
+  #x7F92F13274ED" with status 1.
+- **Fix:** the first case now prints "incomplete Lisp form". Ctrl-C now
+  prints "interrupted" and returns status 130.
+- **Tests:** `incomplete-lisp-at-end-of-input`; PTY: Ctrl-C during
+  `wait`.
+
+## Missing commands that were added
+
+```lisp
+((command        what-it-does                                      test-group)
+ ("kill"         "signal %job, pid or -pgid; -SIG, -s SIG, -l"      "kill-builtin")
+ ("wait"         "wait for all jobs, a %job or a pid; job status"   "wait-builtin")
+ ("pushd"        "save the directory and change; no arg swaps"     "directory-stack")
+ ("popd"         "return to the last saved directory"               "directory-stack")
+ ("dirs"         "show the stack; -v numbered, -c clears"           "directory-stack")
+ ("type"         "builtin, program in PATH, Lisp function/macro"    "type-builtin")
+ ("source"       "run a script in the current shell; also ."        "source-builtin")
+ ("history"      "list the history; history N lists the last N"     "history-builtin")
+ ("umask"        "show or set the file creation mask"               "umask-builtin")
+ ("$? and $$"    "last exit status and the shell's process id"      "status-and-pid-variables"))
+```
+
+Notes on the new commands:
+
+- Before this change, the external `kill` could not use job specs: `kill
+  %1` failed with "failed to parse argument: '%1'". The builtin `kill`
+  sends SIGCONT after TERM, HUP or INT to a stopped job, so the job can
+  act on the signal. It also aborts the job's `(:lisp ...)` stages. A
+  process group target needs `kill -- -PGID` or `kill -TERM -PGID`. A
+  lone `-9` is always taken as a signal.
+- `wait` removes a finished job without printing a "Done" notice. Ctrl-C
+  interrupts it and leaves the job running.
+- `type`, `source`, `.`, `history` and `umask` are registered command
+  names backed by internal symbols (`shell-type` and so on). A normal
+  `defcommand` would redefine `CL:TYPE`, which SBCL forbids. It would
+  also make `source` and `history`, common local variable names in
+  cclsh, special variables. `commands`, `help`, completion and
+  highlighting all know the registered names. The builtin coverage gate
+  lists them as `shell-type`, `shell-source`, `shell-history` and
+  `shell-umask`.
+- The directory stack is kept separately for each GUI terminal tab.
+- `umask` is refused in GUI terminal tabs, whose programs are started by
+  the terminal process, so the setting would have no effect there.
+
+## Checked and left as they are
+
+- **Exit hangs up jobs in every mode.** When cclsh exits, it sends
+  SIGHUP to its jobs even in `-c` and script mode, so `cclsh -c 'sleep 1
+  &'` never lets the job run. The CCL integration suite tests this, so
+  it is deliberate. Use `wait` to let jobs finish.
+- **Debugger in user threads.** A thread that user code creates itself
+  (`bt:make-thread`) does not get the hooks from defect 1, so a `break`
+  there still quits the process. Setting both hooks globally at startup
+  would close this.
+- **Wrong arity status.** `cd a b` prints "invalid number of arguments"
+  with status 1. The documentation says argument errors return 2, but
+  only commands with declared `:arguments` do that.
+- **`export` of an unset name.** `export NAME` for an unset variable
+  prints a message on standard error and returns 0.
+- **Unset variables.** `$NOPE` expands to an empty argument rather than
+  to no argument.
+- **Piped input and external readers.** When commands come through a
+  pipe (`cclsh < file`), an external program such as `cat` does not read
+  the rest of the input, as it would under bash.
+- **Bare `.`** is now the `source` command, so `.` alone is an argument
+  error instead of a change to the current directory.
+
+## Behaviours that were checked and are correct
+
+- Word expansion: `~`, `$VAR`, `${VAR}`, globs, backslashes and quotes.
+- Lisp substitution in command words.
+- Option parsing of `defcommand` arguments.
+- Job control: Ctrl-Z, `bg` and `fg` on single commands and pipelines.
+- `cd` and the PWD and OLDPWD variables.
+- Pipelines with redirections to and from files.
+- TAB completion of a file name containing a space.
+
+## Earlier defects found by Codex
+
+These findings predate the second search above. Their regressions are
+part of `make check`; [command-suite.md](command-suite.md) records the
+first search in detail.
+
+### Silent NUL truncation in environment variables and process arguments
+
+- **Seen:** a name such as `A<NUL>B` accessed or changed `A`; a value or
+  process argument `a<NUL>b` became `a` without an error.
+- **Cause:** the foreign C string boundary treated NUL as the end of the
+  string.
+- **Fix:** reject NUL before reading or changing an environment binding,
+  or passing arguments to a child process. Failed updates leave the
+  original binding intact.
+- **Tests:** `environment-invalid-names`, `environment-nul-values`,
+  `environment-lookup-and-removal-nul`,
+  `environment-rejected-input-is-atomic`, `nul-process-arguments`.
+
+### Stopped jobs hung when resumed with `bg`
+
+- **Seen:** after Ctrl-Z stopped `sleep`, `bg` did not return a prompt.
+- **Cause:** continued events were not requested or decoded correctly
+  for both platforms; waiting for a continued notification alone could
+  also leave the recorded state stopped.
+- **Fix:** request and decode continued events using the platform's
+  constants. A successful SIGCONT acknowledges continuation through a
+  generation guard, preserving a newer stop or exit event. Foreground
+  startup no longer sends an unnecessary SIGCONT.
+- **Tests:** the real PTY stop/resume sequence and
+  `job-continuation-generation-guard`.
+
+### Commands executed despite unfinished quotes
+
+- **Seen:** `cclsh -c "printf 'unterminated"` printed `unterminated` and
+  returned success.
+- **Fix:** reject an unclosed shell quote or trailing escape before
+  dispatch. Interactive input still uses the continuation prompt.
+- **Tests:** `syntax-errors` and `incomplete-shell-forms`.
+
+## Earlier problems reported by the user
+
+### Output appeared at the top of a blank page
+
+- **Seen:** command output was followed by enough blank space that the
+  user had to scroll up to find the answer.
+- **Fix:** remove excessive prompt padding and keep the next prompt
+  below the command output, using the terminal's actual dimensions.
+- **Tests:** exact command/result ordering in the graphical test and
+  bounded padding in `tests/standalone-pty.c`.
+
+### There was no independent terminal emulator
+
+- **Seen:** CCLSH needed another terminal emulator to provide its
+  window.
+- **Fix:** add a standalone macOS app using AppKit and a local terminal
+  view, and a Linux app using GTK/VTE. Each launches the bundled shell
+  through its own PTY and opens from an application icon.
+- **Tests:** real graphical startup, Unicode, Ctrl-C, resizing and PTY
+  geometry; installed app and portable package checks.
+
+### There were no tabs
+
+- **Seen:** the independent terminal initially provided only windows.
+- **Fix:** add native Mac tabs and Linux notebook tabs, each with a
+  separate shell and scrollback. Add keyboard shortcuts and the Lisp
+  commands `(tab)`, `(xtab)`, `(ntab)` and `(ptab)`.
+- **Tests:** create and switch tabs, check distinct processes and
+  output, close a tab, then verify its neighbour still runs commands.
+
+## Additional findings during the sbcl-sh-1.2 review
+
+### `kill -CONT` could leave the job recorded as stopped
+
+- **Cause:** the new command sent SIGCONT directly, bypassing the
+  continuation acknowledgement already used by `bg` and `fg`.
+- **Fix:** use the same guarded continuation path for `kill -CONT`.
+- **Test:** stop a foreground job in the real PTY, resume it with `kill
+  -CONT`, verify `jobs` reports Running, then foreground and stop it
+  again before testing termination and `wait`.
+
+### `kill -l` accepted junk after a numeric status
+
+- **Seen:** `kill -l 143junk` was accepted as status 143.
+- **Fix:** require the entire numeric argument to parse successfully.
+- **Test:** `kill-builtin` now rejects `143junk` with status 1.
+
+## Verification during the sbcl-sh-1.2 review
+
+The local Mac run passes the complete `make check`, including 57 command
+suite groups and 493 assertions. The earlier 56-group result above is
+from Linux; the Mac suite includes the additional app-discovery group.
+
+The new PTY test uses a small child program that acknowledges SIGCONT.
+It waits for that acknowledgement before sending another Ctrl-Z, rather
+than guessing that a foreground handoff means resuming has finished.
+
+### Rebuilt Mac apps could lose a usable bundled runtime
+
+- **Seen:** the command-line runtime worked, but its byte-identical copy
+  inside a repeatedly rebuilt app exited with SIGKILL (status 137).
+- **Fix:** construct a fresh generated app bundle instead of overwriting
+  previously executed binary files in place.
+- **Test fix:** the graphical self-test now fails if the shell or PTY
+  exits, or its test window closes, before all assertions finish. An
+  early shell failure can no longer produce a successful check.
+
+## Earlier `edit` discovery bug
+
+- **Seen:** on the user's Mac, `edit` launched Neovim even though
+  Chezweb and Emacs were present.
+- **Cause:** Chezweb was added to PATH in `.zshrc`, and Emacs was a zsh
+  alias pointing into Emacs.app. An app launched from its icon did not
+  inherit those interactive zsh settings. The original lookup searched
+  only PATH.
+- **Fix:** search PATH, the current account's runtime `~/.local/bin`,
+  standard system command folders, and Mac user/system app folders. Keep
+  Chezweb, terminal Emacs and Neovim in that priority order. A
+  source-built Chezweb can be installed or linked in its owner's
+  `~/.local/bin`; the distributed shell has no developer-specific path.
+- **Tests:** `editor-discovery-path-precedence`,
+  `mac-editor-app-discovery`, `editor-discovery-follows-runtime-home`
+  and `edit-selection-and-filenames`. The runtime-home test switches
+  between two accounts' home directories, including a path with spaces,
+  in the same process. This fix shipped in sbcl-sh-1.1.

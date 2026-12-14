@@ -55,7 +55,10 @@ endif
 build/standalone-pty: tests/standalone-pty.c
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror $< -o $@ $(if $(filter Linux,$(shell uname -s)),-lutil,)
-check: all build/standalone-pty check-app
+build/job-control-child: tests/job-control-child.c
+	mkdir -p build
+	$(CC) -std=c99 -Wall -Wextra -Werror $< -o $@
+check: all build/standalone-pty build/job-control-child check-app
 	sh tests/standalone.sh "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh"
 	sh tests/desktop-installer.sh

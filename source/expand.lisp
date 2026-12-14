@@ -38,10 +38,14 @@
   "Parse a $NAME or ${NAME} reference in TEXT at INDEX (at the $).
    Returns (values expansion next-index), or (values nil nil) when the
    $ does not start a reference. Unset variables expand to an empty
-   string."
+   string. $? is the last exit status and $$ the shell's process id."
   (let ((length (length text)))
     (cond ((>= (1+ index) length)
            (values nil nil))
+          ((char= (char text (1+ index)) #\?)
+           (values (princ-to-string *last-status*) (+ index 2)))
+          ((char= (char text (1+ index)) #\$)
+           (values (princ-to-string (ccl::getpid)) (+ index 2)))
           ((char= (char text (1+ index)) #\{)
            (let ((close (position #\} text :start (+ index 2))))
              (if close

@@ -26,7 +26,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     var closed = false
     var fontSize: Int = max(10, min(36, UserDefaults.standard.integer(forKey: "fontSize") == 0 ? 16 : UserDefaults.standard.integer(forKey: "fontSize")))
     var testTimer: Timer?
+    var lastTestScreen = ""
     var testStage = 0
+    var selfTestPassed = false
     var testDeadline = Date().addingTimeInterval(30)
     var expectedGeometry = ""
     private let trustedPage = Bundle.main.resourceURL!.appendingPathComponent("terminal/index.html").standardizedFileURL
@@ -118,6 +120,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         monitor.setEventHandler { [weak self] in
             guard let self = self, !self.closed else { return }
             var status: Int32 = 0; _ = waitpid(self.pid, &status, 0); self.pid = 0
+            if self.selfTest { self.testFail("shell exited before graphical checks completed (status \(status))") }
             self.window.close()
         }
         monitor.activate()
@@ -132,7 +135,11 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         if count < 0 && (errno == EAGAIN || errno == EINTR) { return }
         guard count > 0 else {
             reader?.cancel(); reader = nil
-            DispatchQueue.main.async { [weak self] in if let self = self, !self.closed { self.window.close() } }
+            DispatchQueue.main.async { [weak self] in
+                guard let self=self, !self.closed else { return }
+                if self.selfTest { self.testFail("shell PTY closed before graphical checks completed") }
+                self.window.close()
+            }
             return
         }
         let encoded = Data(bytes.prefix(count)).base64EncodedString()
@@ -164,6 +171,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         return true
     }
     func windowWillClose(_ notification: Notification) {
+        if selfTest && !selfTestPassed { testFail("test window closed before completion") }
         testTimer?.invalidate(); testTimer = nil
         closed = true
         web.configuration.userContentController.removeScriptMessageHandler(forName: "terminal")
@@ -191,7 +199,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     func paste() { if let text = NSPasteboard.general.string(forType: .string) { js("terminalPaste(\(quoted(text)))") } }
     func zoom(_ delta: Int) { fontSize = delta == 0 ? 16 : max(10,min(36,fontSize + delta)); UserDefaults.standard.set(fontSize, forKey: "fontSize"); js("terminalZoom(\(fontSize))") }
     func type(_ text: String) { js("terminalTestInput(\(quoted(text)))") }
-    func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)"); exit(1) }
+    func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)\nTerminal screen:\n\(lastTestScreen)"); exit(1) }
     func testTabs() {
         guard let app=NSApp.delegate as? AppDelegate else { testFail("missing app delegate");return }
         window.makeKeyAndOrderFront(nil);type("(tab)\r")
@@ -237,7 +245,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                 } else if stage==6 && text.components(separatedBy:"\n").contains(where:{$0.trimmingCharacters(in:.whitespaces)=="800123"}) {
                     stage=7;timer.invalidate();self.testTimer=nil
                     diagnostic("PASS Lisp tabs: (tab), (ptab), (ntab), (xtab), separate shells/output and surviving sibling")
-                    self.window.close()
+                    self.selfTestPassed=true;self.window.close()
                 }
             }
         }
@@ -246,6 +254,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         guard Date() < testDeadline else { testFail("timed out at stage \(testStage)"); return }
         js("terminalScreen()") { [weak self] value in
             guard let self = self, let screen = value as? String else { return }
+            self.lastTestScreen = screen
             let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             switch self.testStage {
             case 0:

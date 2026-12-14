@@ -459,16 +459,26 @@ The process is deliberately returned unmonitored.  Pipelines must
 spawn every stage before calling SHELL-PROCESS-START-MONITOR, keeping
 a fast first-stage leader unreaped while later stages join its group."
   (declare (ignore close-fds))
-  (let ((program (namestring program)))
-    (process--make
-     (process--spawn-call program
-                          (mapcar #'string arguments)
-                          :environment (mapcar #'string environment)
-                          :process-group process-group
-                          :fd0 fd0
-                          :fd1 fd1
-                          :fd2 fd2)
-     :event event)))
+  (flet ((spawn (program arguments)
+           (process--make
+            (process--spawn-call program
+                                 (mapcar #'string arguments)
+                                 :environment (mapcar #'string environment)
+                                 :process-group process-group
+                                 :fd0 fd0
+                                 :fd1 fd1
+                                 :fd2 fd2)
+            :event event)))
+    (let ((program (namestring program)))
+      ;; An executable file without a #! line (ENOEXEC, 8 on Linux and
+      ;; Darwin) is run by /bin/sh, as POSIX shells do.
+      (handler-case
+          (spawn program arguments)
+        (process-spawn-error (condition)
+          (if (and (eql (process-spawn-error-code condition) 8)
+                   (equal (process-spawn-error-operation condition) "spawn"))
+              (spawn "/bin/sh" (cons program arguments))
+              (error condition)))))))
 
 
 ;;; Waiting and lifecycle

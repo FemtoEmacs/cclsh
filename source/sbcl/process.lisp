@@ -66,6 +66,7 @@
 (defconstant +process-eintr+ sb-posix:eintr)
 (defconstant +process-echild+ sb-posix:echild)
 (defconstant +process-esrch+ sb-posix:esrch)
+(defconstant +process-enoexec+ sb-posix:enoexec)
 
 (define-condition process-spawn-error (error)
   ((program :initarg :program :reader process-spawn-error-program)
@@ -94,8 +95,11 @@
   (sb-posix:syscall-errno condition))
 
 (defun process--error-string (code)
-  "Return a portable diagnostic for errno CODE."
-  (format nil "errno ~d" code))
+  "Return libc's description of errno CODE."
+  (let ((text (ignore-errors (sb-int:strerror code))))
+    (if (and (stringp text) (plusp (length text)))
+        text
+        (format nil "errno ~d" code))))
 
 (defun process--system-error (program operation condition)
   "Translate SB-POSIX CONDITION into CCLSH's process condition."
@@ -259,8 +263,11 @@ race, which is necessary for pipelines and foreground job control."
                  ;; (e.g. Emacs) that inspect these dispositions at startup.
                  (process--spawn-check
                   (process--sigemptyset sigdefault) program "initialize signal set")
+                 ;; SIGPIPE is reset too: SBCL ignores it, and an inherited
+                 ;; SIG_IGN makes yes | head print "Broken pipe" errors
+                 ;; instead of quietly ending the writer.
                  (dolist (number (list +process-sigttin+ +process-sigttou+
-                                      +process-sigtstp+))
+                                      +process-sigtstp+ +process-sigpipe+))
                    (process--spawn-check
                     (process--sigaddset sigdefault number)
                     program "add default signal"))
@@ -307,22 +314,39 @@ race, which is necessary for pipelines and foreground job control."
             (when attributes-ready
               (process--spawnattr-destroy attributes)))))))))
 
+(defun process--spawn-once (program arguments process-group fd0 fd1 fd2
+                             environment event close-fds)
+  "Spawn PROGRAM with ARGUMENTS once, directly or through the session."
+  (if *session-process-function*
+      (funcall *session-process-function* :spawn program arguments
+               process-group fd0 fd1 fd2 environment event)
+      (let ((program (namestring program)))
+        (process--make
+         (process--spawn-call program (mapcar #'string arguments)
+                              :environment (mapcar #'string environment)
+                              :process-group process-group
+                              :fd0 fd0 :fd1 fd1 :fd2 fd2
+                              :close-fds close-fds)
+         :event event))))
+
 (defun shell-process-spawn (program arguments
                             &key (process-group 0) (fd0 *shell-input-fd*)
                               (fd1 *shell-output-fd*) (fd2 *shell-error-fd*)
                               (environment (environment-variables)) event close-fds)
-  "Spawn PROGRAM with ARGUMENTS and return an unmonitored child record."
-  (when *session-process-function*
-    (return-from shell-process-spawn
-      (funcall *session-process-function* :spawn program arguments
-               process-group fd0 fd1 fd2 environment event)))
-  (let ((program (namestring program)))
-    (process--make
-     (process--spawn-call program (mapcar #'string arguments)
-                          :environment (mapcar #'string environment)
-                          :process-group process-group :fd0 fd0 :fd1 fd1 :fd2 fd2
-                          :close-fds close-fds)
-     :event event)))
+  "Spawn PROGRAM with ARGUMENTS and return an unmonitored child record.
+   An executable file without a #! line (ENOEXEC) is run by /bin/sh, as
+   POSIX shells do."
+  (handler-case
+      (process--spawn-once program arguments process-group fd0 fd1 fd2
+                           environment event close-fds)
+    (process-spawn-error (condition)
+      (if (and (eql (process-spawn-error-code condition) +process-enoexec+)
+               (equal (process-spawn-error-operation condition) "spawn"))
+          (process--spawn-once "/bin/sh"
+                               (cons (namestring program) arguments)
+                               process-group fd0 fd1 fd2
+                               environment event close-fds)
+          (error condition)))))
 
 (defun process--wait-state (status)
   "Decode a Unix wait status into CCLSH's state and code."

@@ -948,3 +948,232 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
                           (funcall *run-external-executor* target words)
                           (command-execute-external target words)))
            (:unknown  (error 'command-not-found-error :name name))))))))
+
+
+;;; kill and wait
+
+(defparameter *job-signal-table*
+  (let ((names '("HUP" "INT" "QUIT" "ILL" "TRAP" "ABRT" "BUS" "FPE" "KILL"
+                 "USR1" "SEGV" "USR2" "PIPE" "ALRM" "TERM" "CHLD" "CONT"
+                 "STOP" "TSTP" "TTIN" "TTOU" "URG" "XCPU" "XFSZ" "VTALRM"
+                 "PROF" "WINCH" "IO" "SYS")))
+    #+sbcl
+    (loop for name in names
+          for symbol = (find-symbol (concatenate 'string "SIG" name)
+                                    '#:sb-posix)
+          when (and symbol (boundp symbol))
+            collect (cons name (symbol-value symbol)))
+    ;; The CCL build targets Linux only, like the rest of its constants.
+    #-sbcl
+    (mapcar #'cons names
+            '(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 17 18 19 20 21 22 23
+              24 25 26 27 28 29 31)))
+  "Signal names without the SIG prefix and their numbers on this system.")
+
+(defun job-signal-number (text)
+  "The signal number TEXT names: a number, or a name with or without the
+   SIG prefix, in any case. NIL when TEXT names no known signal."
+  (let* ((upper (string-upcase (string-trim *whitespace-characters* text)))
+         (name  (if (and (> (length upper) 3)
+                         (string= "SIG" upper :end2 3))
+                    (subseq upper 3)
+                    upper)))
+    (multiple-value-bind (number end)
+        (parse-integer name :junk-allowed t)
+      (if (and number (plusp (length name)) (= end (length name)))
+          (and (<= 0 number 64) number)
+          (cdr (assoc name *job-signal-table* :test #'string=))))))
+
+(defun job-signal-name (number)
+  "The name of signal NUMBER without the SIG prefix, or NIL."
+  (car (rassoc number *job-signal-table*)))
+
+(defun job--report-builtin-error (control &rest arguments)
+  "Print a red builtin diagnostic built from CONTROL and ARGUMENTS."
+  (format *error-output* "~a~%"
+          (ansi-colorize (apply #'format nil control arguments) ':red))
+  (force-output *error-output*)
+  (values))
+
+(defun job--signal-number (name)
+  "Signal number for NAME from the table, or NIL."
+  (cdr (assoc name *job-signal-table* :test #'string=)))
+
+(defun job--kill-job (job signal)
+  "Send SIGNAL to JOB's process group and its in-process stages. A
+   stopped job also gets SIGCONT after a terminating signal so it can
+   act on it, as in other shells. Returns true on success."
+  (let ((status (job-refresh job)))
+    (cond ((eq status ':done)
+           (job--report-builtin-error "kill: job [~d] has finished"
+                                      (job-id job))
+           nil)
+          (t
+           (when (and (integerp (job-process-group job))
+                      (plusp (job-process-group job)))
+             (if (eql signal +sigcont+)
+                 (job--continue-processes job)
+                 (job--signal-group job signal :missing-ok t))
+             (when (and (eq status ':stopped)
+                        (member signal (list (job--signal-number "TERM")
+                                             (job--signal-number "HUP")
+                                             (job--signal-number "INT"))))
+               (job--signal-group job +sigcont+ :missing-ok t)))
+           (cond ((member signal (list (job--signal-number "TERM")
+                                       (job--signal-number "KILL")
+                                       (job--signal-number "HUP")
+                                       (job--signal-number "INT")))
+                  (job--control-auxiliaries job ':abort))
+                 ((member signal (list (job--signal-number "STOP")
+                                       (job--signal-number "TSTP")))
+                  (job--control-auxiliaries job ':stop)))
+           (job-notify job)
+           t))))
+
+(defun job--kill-pid (pid signal)
+  "Send SIGNAL to PID, or to process group -PID when PID is negative.
+   Returns true on success."
+  (multiple-value-bind (success code)
+      (process-group-kill (- pid) signal)
+    (or success
+        (progn
+          (job--report-builtin-error "kill: ~d: ~a"
+                                     pid (process--error-string code))
+          nil))))
+
+(defun job--kill-list (arguments)
+  "kill -l: list signal names, or name the signals or exit statuses in
+   ARGUMENTS. Returns the exit status."
+  (if (null arguments)
+      (progn
+        (format t "~{~a~^ ~}~%" (mapcar #'car *job-signal-table*))
+        0)
+      (let ((status 0))
+        (dolist (argument arguments status)
+          (let* ((number (ignore-errors (parse-integer argument)))
+                 (signal (and number (if (> number 128) (- number 128) number)))
+                 (name   (if signal
+                             (job-signal-name signal)
+                             (and (job-signal-number argument)
+                                  (princ-to-string
+                                   (job-signal-number argument))))))
+            (if name
+                (format t "~a~%" name)
+                (progn
+                  (job--report-builtin-error "kill: invalid signal: ~a"
+                                             argument)
+                  (setf status 1))))))))
+
+(defcommand kill (&rest arguments)
+  "Send a signal to jobs or processes: kill [-SIGNAL | -s SIGNAL]
+   TARGET... where TARGET is a job spec such as %1, %+ or %prefix, a
+   process id, or -PGID for a process group after the signal or --. The signal defaults to
+   TERM and may be a name (TERM, SIGTERM) or a number. kill -l lists
+   the signal names; kill -l 143 names the signal behind a status."
+  (let ((signal (job--signal-number "TERM"))
+        (rest   (mapcar #'princ-to-string arguments)))
+    (when (null rest)
+      (job--report-builtin-error
+       "kill: usage: kill [-SIGNAL | -s SIGNAL] %job|pid...")
+      (return-from kill 2))
+    (let ((first (first rest)))
+      (cond ((string= first "-l")
+             (return-from kill (job--kill-list (rest rest))))
+            ((member first '("-s" "-n") :test #'string=)
+             (setf signal (and (second rest) (job-signal-number (second rest))))
+             (when (null signal)
+               (job--report-builtin-error "kill: invalid signal: ~a"
+                                          (or (second rest) ""))
+               (return-from kill 2))
+             (setf rest (cddr rest)))
+            ((string= first "--")
+             (setf rest (rest rest)))
+            ((and (> (length first) 1)
+                  (char= (char first 0) #\-)
+                  (not (digit-char-p (char first 1))))
+             (setf signal (job-signal-number (subseq first 1)))
+             (when (null signal)
+               (job--report-builtin-error "kill: invalid signal: ~a"
+                                          (subseq first 1))
+               (return-from kill 2))
+             (setf rest (rest rest)))
+            ((and (> (length first) 1)
+                  (char= (char first 0) #\-))
+             ;; -9 pid: a leading -NUMBER is always the signal; a process
+             ;; group target needs kill -- -PGID or kill -TERM -PGID.
+             (setf signal (job-signal-number (subseq first 1)))
+             (when (null signal)
+               (job--report-builtin-error "kill: invalid signal: ~a"
+                                          (subseq first 1))
+               (return-from kill 2))
+             (setf rest (rest rest)))))
+    (when (and rest (string= (first rest) "--"))
+      (setf rest (rest rest)))
+    (when (null rest)
+      (job--report-builtin-error "kill: no target given")
+      (return-from kill 2))
+    (let ((status 0))
+      (dolist (target rest status)
+        (multiple-value-bind (pid end)
+            (parse-integer target :junk-allowed t)
+          (cond ((and (plusp (length target))
+                      (char= (char target 0) #\%))
+                 (let ((job (job-find target)))
+                   (cond ((null job)
+                          (job--complain "kill" target)
+                          (setf status 1))
+                         ((not (job--kill-job job signal))
+                          (setf status 1)))))
+                ((and pid (= end (length target)) (/= pid 0))
+                 (unless (job--kill-pid pid signal)
+                   (setf status 1)))
+                (t
+                 (job--report-builtin-error
+                  "kill: target must be %job or a process id: ~a" target)
+                 (setf status 1))))))))
+
+(defun job--find-by-pid (pid)
+  "The registered job one of whose processes is PID, or NIL."
+  (find-if (lambda (job)
+             (find pid (job-processes job) :key #'shell-process-pid))
+           *jobs*))
+
+(defun job--wait-done (job)
+  "Block until JOB finishes or stops. Returns its exit status, or the
+   stop status 148 for a stopped job, and forgets a finished job."
+  (job-start-monitors job)
+  (loop
+    (case (job-refresh job)
+      (:done
+       (let ((status (job-exit-status job)))
+         (when (job-id job)
+           (job-unregister job))
+         (return status)))
+      (:stopped
+       (return (+ 128 +sigtstp+)))
+      (t
+       (ccl:timed-wait-on-semaphore (job-event job) 0.2)))))
+
+(defcommand wait (&rest specs)
+  "Wait for background jobs to finish. Without arguments wait for every
+   running job and return 0; with job specs (%1, %prefix) or process ids
+   wait for each and return the status of the last one. A stopped job
+   ends the wait with status 148."
+  (if (null specs)
+      (progn
+        (dolist (job (copy-list *jobs*))
+          (unless (eq (job-refresh job) ':stopped)
+            (job--wait-done job)))
+        0)
+      (let ((status 0))
+        (dolist (spec (mapcar #'princ-to-string specs) status)
+          (multiple-value-bind (pid end)
+              (parse-integer spec :junk-allowed t)
+            (let ((job (if (and pid (= end (length spec)))
+                           (job--find-by-pid pid)
+                           (job-find spec))))
+              (if job
+                  (setf status (job--wait-done job))
+                  (progn
+                    (job--complain "wait" spec)
+                    (setf status 127)))))))))

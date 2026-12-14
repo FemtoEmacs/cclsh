@@ -18,6 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
+#include <limits.h>
 static pid_t child;
 static int fd;
 static char buffer[65536];
@@ -39,14 +40,17 @@ static void send_text(const char *text) {
         done += (size_t)n;
     }
 }
-static void expect_text(const char *text) {
+static void expect_texts(const char *text, const char *other) {
     time_t deadline = time(NULL) + 12;
     for (;;) {
         char *found;
         buffer[used] = 0;
         found = strstr(buffer, text);
-        if (found) {
+        char *second = other ? strstr(buffer, other) : found;
+        if (found && second) {
             size_t consumed = (size_t)(found - buffer) + strlen(text);
+            size_t second_end = (size_t)(second - buffer) + (other ? strlen(other) : strlen(text));
+            if (second_end > consumed) consumed = second_end;
             memmove(buffer, buffer + consumed, used - consumed);
             used -= consumed;
             return;
@@ -70,6 +74,7 @@ static void expect_text(const char *text) {
         }
     }
 }
+static void expect_text(const char *text) { expect_texts(text, NULL); }
 /* Wait for the actual foreground job, rather than assuming it has started
    after a fixed sleep. Slow CI renderers may still be processing the input. */
 static void wait_for_foreground_job(void) {
@@ -124,6 +129,30 @@ int main(int argc, char **argv) {
     send_text("cat\r");expect_text("\033]133;C\033\\");wait_for_foreground_job();
     send_text("tty-read-fixture\r");expect_text("tty-read-fixture\r\n");expect_text("tty-read-fixture\r\n");
     send_text("\004");expect_text("$");
+    /* break and invoke-debugger report and keep the interactive shell alive. */
+    send_text("(break)\r");expect_text("cclsh: break");expect_text("$");
+    send_text("(+ 800000 4321)\r");expect_text("804321");expect_text("$");
+    /* A child acknowledges each CONT before we send another terminal stop. */
+    char fixture[PATH_MAX], fixture_command[PATH_MAX+8];
+    if (!realpath("build/job-control-child", fixture)) fail("job-control fixture");
+    snprintf(fixture_command,sizeof(fixture_command),"\"%s\"\r",fixture);
+    send_text(fixture_command);expect_text("__JOB_READY__\r\n");
+    wait_for_foreground_job();send_text("\032");expect_text("Stopped");expect_text("$");
+    send_text("kill -CONT %1\r");expect_texts("__JOB_CONTINUED__\r\n", "$");
+    send_text("jobs\r");expect_text("Running");expect_text("$");
+    send_text("fg\r");expect_text("__JOB_CONTINUED__\r\n");
+    wait_for_foreground_job();send_text("\032");expect_text("Stopped");expect_text("$");
+    send_text("kill %1\r");expect_text("$");
+    send_text("wait %1\r");expect_text("$");
+    send_text("echo st=$?\r");expect_text("st=143");expect_text("$");
+    /* Ctrl-C interrupts wait without killing the background job. */
+    send_text("sleep 30 &\r");expect_text("$");
+    send_text("wait\r");expect_text("\033]133;C\033\\");
+    nanosleep(&pause, NULL);send_text("\003");
+    expect_text("cclsh: interrupted");expect_text("$");
+    send_text("jobs\r");expect_text("Running");expect_text("$");
+    send_text("kill %1\r");expect_text("$");
+    send_text("wait %1\r");expect_text("$");
     size.ws_col = 65; size.ws_row = 18;
     if (ioctl(fd, TIOCSWINSZ, &size) < 0) fail("resize");
     send_text("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"__RESIZED__~Dx~D~%\" r c) (values))\r");
@@ -141,7 +170,7 @@ int main(int argc, char **argv) {
             child = 0; close(fd);
             if (!WIFEXITED(status) || WEXITSTATUS(status)) fail("EOF exit status");
             if (rmdir(home) < 0) fail("safe mode wrote files in isolated home");
-            puts("PASS: exact terminal geometry, bounded prompt padding, interactive input, Ctrl-C, Ctrl-Z, jobs/bg/fg/disown, resize and EOF");
+            puts("PASS: exact terminal geometry, bounded prompt padding, interactive input, Ctrl-C, Ctrl-Z, jobs/bg/fg/disown, break, kill, wait, resize and EOF");
             return 0;
         }
         struct pollfd pending = {fd, POLLIN, 0};

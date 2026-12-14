@@ -46,6 +46,8 @@
                  (typep (symbol-value symbol) 'command))
         (pushnew (string-downcase (symbol-name symbol)) names
                  :test #'string=)))
+    (dolist (pair (command-registered-names))
+      (pushnew (car pair) names :test #'string=))
     names))
 
 (defparameter *completion-escaped-characters*

@@ -5,21 +5,42 @@
 
 (in-package #:cclsh)
 
+(defun builtins--exit-code (status)
+  "The exit code STATUS denotes, or NIL when it is not an integer.
+   Strings must be a whole decimal integer; codes wrap modulo 256 as
+   the operating system reports them."
+  (let ((value (cond ((integerp status)
+                      status)
+                     (t
+                      (let ((text (string-trim *whitespace-characters*
+                                               (princ-to-string status))))
+                        (multiple-value-bind (number end)
+                            (parse-integer text :junk-allowed t)
+                          (and number
+                               (plusp (length text))
+                               (= end (length text))
+                               number)))))))
+    (and value (mod value 256))))
+
 (defcommand exit (&optional status)
   "Exit the shell. STATUS defaults to the last command's status. With
-   stopped jobs the first exit only warns; exit again to leave anyway."
-  (if (jobs-exit-blocked-p)
-      1
-      (let ((code (cond ((null status)
-                         *last-status*)
-                        ((integerp status)
-                         status)
-                        (t
-                         (or (parse-integer (princ-to-string status)
-                                            :junk-allowed t)
-                             0)))))
-        (terminal-restore)
-        (shell-quit code))))
+   stopped jobs the first exit only warns; exit again to leave anyway.
+   A STATUS that is not an integer is refused and the shell keeps going."
+  (let ((code (if (null status)
+                  *last-status*
+                  (builtins--exit-code status))))
+    (cond ((null code)
+           (format *error-output* "~a~%"
+                   (ansi-colorize
+                    (format nil "exit: numeric argument required: ~a" status)
+                    ':red))
+           (force-output *error-output*)
+           2)
+          ((jobs-exit-blocked-p)
+           1)
+          (t
+           (terminal-restore)
+           (shell-quit code)))))
 
 (defcommand rehash ()
   "Forget cached PATH lookups and completion candidates."
@@ -35,15 +56,17 @@
     (do-symbols (symbol *package*)
       (when (and (boundp symbol)
                  (typep (symbol-value symbol) 'command))
-        (pushnew symbol found)))
-    (let* ((sorted (sort found #'string< :key #'symbol-name))
-           (width  (loop for symbol in sorted
-                         maximize (length (symbol-name symbol)))))
-      (dolist (symbol sorted)
-        (let* ((instance      (symbol-value symbol))
-               (documentation (command-documentation instance))
-               (name          (format nil "~va" width
-                                      (string-downcase (symbol-name symbol)))))
+        (pushnew (cons (string-downcase (symbol-name symbol))
+                       (symbol-value symbol))
+                 found :key #'car :test #'string=)))
+    (dolist (pair (command-registered-names))
+      (pushnew pair found :key #'car :test #'string=))
+    (let* ((sorted (sort found #'string< :key #'car))
+           (width  (loop for pair in sorted
+                         maximize (length (car pair)))))
+      (dolist (pair sorted)
+        (let* ((documentation (command-documentation (cdr pair)))
+               (name          (format nil "~va" width (car pair))))
           (format t "~a  ~a~%"
                   (terminal-colorize name ':cyan)
                   (if documentation
@@ -333,3 +356,97 @@
 (defcommand ptab ()
   "Select the previous terminal tab."
   (terminal-tab-action "ptab"))
+
+
+;;; Command inspection, history and file mode mask
+
+(defun builtins--report-error (control &rest arguments)
+  "Print a red diagnostic built from CONTROL and ARGUMENTS."
+  (format *error-output* "~a~%"
+          (ansi-colorize (apply #'format nil control arguments) ':red))
+  (force-output *error-output*)
+  (values))
+
+(defcommand shell-type (&rest names)
+  "Tell how each NAME would run as a command: a shell builtin, the
+   program file found in PATH, or a Lisp function to call as (NAME).
+   Returns 1 when some NAME is none of these."
+  (let ((status 0))
+    (dolist (name (mapcar #'princ-to-string names) status)
+      (multiple-value-bind (kind target)
+          (command-resolve name)
+        (case kind
+          (:builtin
+           (format t "~a is a shell builtin~%" name))
+          (:external
+           (format t "~a is ~a~%" name target))
+          (t
+           (let ((symbol (and (notany #'whitespace-char-p name)
+                              (find-symbol (string-upcase name) *package*))))
+             (cond ((and symbol (macro-function symbol))
+                    (format t "~a is a Lisp macro~%" name))
+                   ((and symbol (fboundp symbol))
+                    (format t "~a is a Lisp function~%" name))
+                   (t
+                    (builtins--report-error "type: ~a: not found" name)
+                    (setf status 1))))))))))
+
+(command-register-name "type" 'shell-type)
+
+(defcommand shell-history (&optional count)
+  "Print the command history with entry numbers, oldest first. With
+   COUNT, print only the last COUNT entries."
+  (let* ((total (length *history*))
+         (limit (cond ((null count) total)
+                      (t (let ((number (ignore-errors
+                                        (parse-integer
+                                         (princ-to-string count)))))
+                           (if (and number (>= number 0))
+                               (min number total)
+                               nil))))))
+    (cond ((null limit)
+           (builtins--report-error
+            "history: COUNT must be a non-negative integer: ~a" count)
+           2)
+          (t
+           (loop for index from (- total limit) below total
+                 do (format t "~5d  ~a~%" (1+ index) (aref *history* index)))
+           0))))
+
+(command-register-name "history" 'shell-history)
+
+(defun builtins--umask (mask)
+  "Set the process file mode creation mask to MASK and return the old one."
+  #+sbcl (sb-posix:umask mask)
+  #-sbcl (external-call "umask" :unsigned-fullword mask :unsigned-fullword))
+
+(defun builtins--parse-umask (text)
+  "The mask the octal string TEXT denotes, or NIL."
+  (and (plusp (length text))
+       (<= (length text) 4)
+       (every (lambda (char) (digit-char-p char 8)) text)
+       (parse-integer text :radix 8)))
+
+(defcommand shell-umask (&optional mode)
+  "Print the file mode creation mask in octal, or set it from the octal
+   MODE, such as 022 or 077. New files and child programs use it."
+  (cond (*session-process-function*
+         (builtins--report-error
+          "umask: not available in shared terminal sessions")
+         1)
+        ((null mode)
+         (let ((mask (builtins--umask #o022)))
+           (builtins--umask mask)
+           (format t "~4,'0o~%" mask)
+           0))
+        (t
+         (let ((mask (builtins--parse-umask (princ-to-string mode))))
+           (cond ((null mask)
+                  (builtins--report-error
+                   "umask: octal mode required: ~a" mode)
+                  2)
+                 (t
+                  (builtins--umask mask)
+                  0))))))
+
+(command-register-name "umask" 'shell-umask)

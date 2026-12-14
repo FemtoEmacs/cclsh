@@ -115,6 +115,11 @@
              #:disown
            #:fg
            #:bg
+           #:kill
+           #:wait
+           #:pushd
+           #:popd
+           #:dirs
            #:export
            #:unset
            #:getenv
@@ -150,6 +155,11 @@
                            #:disown
                           #:fg
                           #:bg
+                          #:kill
+                          #:wait
+                          #:pushd
+                          #:popd
+                          #:dirs
                           #:export
                           #:unset
                           #:getenv

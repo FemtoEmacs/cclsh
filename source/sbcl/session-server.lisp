@@ -52,7 +52,8 @@
     *terminal-control-signals-active* *directory-change-hooks*
     *directory-change-hooks-running-p* *zoxide-program* *zoxide-z-command*
     *zoxide-zi-command* *path-cache* *path-cache-source*
-    *path-command-names* *path-command-names-source* *argv*)
+    *path-command-names* *path-command-names-source* *argv*
+    *directory-stack*)
   "Bindings explicitly inherited by shell pipeline threads.")
 
 (defun server--thread-context (function)
@@ -350,7 +351,8 @@
          (*directory-change-hooks-running-p* nil)
          (*zoxide-program* nil) (*zoxide-z-command* nil) (*zoxide-zi-command* nil)
          (*path-cache* (make-hash-table :test #'equal)) (*path-cache-source* nil)
-         (*path-command-names* nil) (*path-command-names-source* nil))
+         (*path-command-names* nil) (*path-command-names-source* nil)
+         (*directory-stack* nil))
     (unwind-protect
         (catch 'server-session-exit
           (setf (server-session-reader session)

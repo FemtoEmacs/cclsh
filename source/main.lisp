@@ -142,15 +142,15 @@
                                (input-line-join accumulated continuation))))
               (values accumulated ':line)))))))
 
-(defun shell-read-plain ()
-  "Read one complete input without the editor, for piped input.
-   Returns (values line kind)."
-  (let ((line (read-line *standard-input* nil nil)))
+(defun shell-read-plain (&optional (stream *standard-input*))
+  "Read one complete input from STREAM without the editor, for piped
+   input, scripts and -c strings. Returns (values line kind)."
+  (let ((line (read-line stream nil nil)))
     (if (null line)
         (values nil ':eof)
         (let ((accumulated line))
           (loop while (input-line-open-p accumulated)
-                do (let ((continuation (read-line *standard-input* nil nil)))
+                do (let ((continuation (read-line stream nil nil)))
                      (when (null continuation)
                        (return))
                      (setf accumulated
@@ -256,8 +256,46 @@
     (when (and configured-p (not (shell-safe-mode-p)))
       (quicklisp-packaged-user-setup)
       (startup-load))
-    (dispatch-line command))
+    (shell--dispatch-stream (make-string-input-stream command)))
   (shell-quit *last-status*))
+
+(defun shell--dispatch-stream (stream)
+  "Dispatch every complete input read from STREAM, one line (or one
+   multi-line Lisp form) at a time, as piped input is. The shell's own
+   *STANDARD-INPUT* stays the process input, so Lisp code and commands
+   that read it never consume the remaining script."
+  (loop
+    (multiple-value-bind (line kind)
+        (shell-read-plain stream)
+      (when (eq kind ':eof)
+        (return))
+      (dispatch-line line)))
+  (values))
+
+(defcommand shell-source (file &rest arguments)
+  "Run the cclsh script FILE in the current shell, so its cd, export and
+   Lisp definitions stay in effect. ARGUMENTS replace *ARGV* while it
+   runs. Returns the status of the last line run."
+  (let ((path (tilde-expand (princ-to-string file))))
+    (handler-case
+        (with-open-file (stream path
+                                :direction :input
+                                :external-format ':utf-8)
+          (let ((*argv* (if arguments
+                            (list* path (mapcar #'princ-to-string arguments))
+                            *argv*)))
+            (setf *last-status* 0)
+            (shell--dispatch-stream stream)
+            *last-status*))
+      (file-error ()
+        (format *error-output* "~a~%"
+                (ansi-colorize (format nil "source: cannot read ~a" path)
+                               ':red))
+        (force-output *error-output*)
+        1))))
+
+(command-register-name "source" 'shell-source)
+(command-register-name "." 'shell-source)
 
 (defun shell--run-script (path arguments)
   "Run the file at PATH as a cclsh script and exit with the last
@@ -275,13 +313,7 @@
         (with-open-file (stream path
                                 :direction :input
                                 :external-format ':utf-8)
-          (let ((*standard-input* stream))
-            (loop
-              (multiple-value-bind (line kind)
-                  (shell-read-plain)
-                (when (eq kind ':eof)
-                  (return))
-                (dispatch-line line)))))
+          (shell--dispatch-stream stream))
       (error (condition)
         (dispatch-report-error condition)
         (shell-quit 127))))

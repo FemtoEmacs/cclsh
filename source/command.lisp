@@ -48,6 +48,14 @@
              (format stream "command not found: ~a"
                      (command-not-found-name condition)))))
 
+(define-condition command-not-executable-error (shell-error)
+  ((name :initarg :name :reader command-not-executable-name))
+  (:documentation "Signaled when a command path names a file that cannot
+   be executed.")
+  (:report (lambda (condition stream)
+             (format stream "permission denied: ~a"
+                     (command-not-executable-name condition)))))
+
 (define-condition command-argument-error (shell-error)
   ((command :initarg :command :reader command-argument-error-command)
    (message :initarg :message :reader command-argument-error-message))
@@ -1034,12 +1042,7 @@ The parser is shared with execution, including option grouping and -- rules."
                   (typep (symbol-value designator) 'command)
                   (symbol-value designator)))
             (string
-             (multiple-value-bind (symbol found)
-                 (find-symbol (string-upcase designator) *package*)
-               (and found
-                    (boundp symbol)
-                    (typep (symbol-value symbol) 'command)
-                    (symbol-value symbol)))))))
+             (command-named designator)))))
     (or command
         (error 'command-not-found-error
                :name (command-designator-name designator)))))
@@ -1111,8 +1114,8 @@ The parser is shared with execution, including option grouping and -- rules."
               (eq (command-argument-kind argument) ':option))
             arguments)))
     (with-output-to-string (output)
-      (format output "Usage: ~(~a~)~:[~; [OPTIONS]~]~{ ~a~}~%"
-              (command-name command)
+      (format output "Usage: ~a~:[~; [OPTIONS]~]~{ ~a~}~%"
+              (command-display-name command)
               (not (null options))
               (mapcar #'command--usage-argument positionals))
       (when (command-documentation command)
@@ -1284,6 +1287,54 @@ argument unchanged."
         (structlisp:sorted-string-index-insert *path-command-names* name))))
   (values))
 
+(defvar *command-names* (make-hash-table :test #'equal)
+  "Command-line names of builtins whose Lisp symbol has another name,
+   mapped to that symbol. Used for words such as type or source that
+   cannot be global special variables without clashing with CL:TYPE or
+   with ordinary local variables.")
+
+(defun command-register-name (name symbol)
+  "Make the builtin held in SYMBOL's value runnable as the word NAME."
+  (setf (gethash (string-downcase name) *command-names*) symbol)
+  name)
+
+(defun command--registered (word)
+  "The COMMAND registered under the word WORD, or NIL."
+  (let ((symbol (gethash word *command-names*)))
+    (and symbol
+         (boundp symbol)
+         (typep (symbol-value symbol) 'command)
+         (symbol-value symbol))))
+
+(defun command-named (word)
+  "The builtin COMMAND the command word WORD names, or NIL: a visible
+   symbol holding a command, else a registered name."
+  (let ((symbol (find-symbol (string-upcase word) *package*)))
+    (if (and symbol
+             (boundp symbol)
+             (typep (symbol-value symbol) 'command))
+        (symbol-value symbol)
+        (command--registered word))))
+
+(defun command-display-name (command)
+  "The word that runs COMMAND on the command line."
+  (or (loop for name being the hash-keys of *command-names*
+              using (hash-value symbol)
+            when (eq symbol (command-name command))
+              return name)
+      (string-downcase (symbol-name (command-name command)))))
+
+(defun command-registered-names ()
+  "The registered builtin names, as (name . command) pairs."
+  (let ((pairs nil))
+    (maphash (lambda (name symbol)
+               (declare (ignore symbol))
+               (let ((command (command--registered name)))
+                 (when command
+                   (push (cons name command) pairs))))
+             *command-names*)
+    pairs))
+
 (defun command-resolve (word &key refresh-path)
   "Resolve WORD to a runnable command.
    Returns (values :builtin command), (values :external path) or
@@ -1299,10 +1350,11 @@ argument unchanged."
                (values ':unknown nil))))
         (t
          (let ((symbol (find-symbol (string-upcase word) *package*)))
-           (if (and symbol
-                    (boundp symbol)
-                    (typep (symbol-value symbol) 'command))
-               (values ':builtin (symbol-value symbol))
+           (if (or (and symbol
+                        (boundp symbol)
+                        (typep (symbol-value symbol) 'command))
+                   (command--registered word))
+               (values ':builtin (command-named word))
                (let ((path (path-search word :refresh refresh-path)))
                  (if path
                      (values ':external path)
@@ -1331,6 +1383,19 @@ argument unchanged."
                 t)))
         (t
          nil)))
+
+(defun command-path-file-p (word)
+  "True when WORD contains a slash and names an existing file that is not
+   a directory, so failing to run it is a permission problem rather than
+   a missing command."
+  (and (find #\/ word)
+       (let ((path (ignore-errors
+                     (merge-pathnames (uiop:parse-native-namestring word)
+                                      (current-directory)))))
+         (and path
+              (ignore-errors (probe-file path))
+              (not (ignore-errors (uiop:directory-exists-p path)))
+              t))))
 
 (defun command-resolve-fresh (word)
   "Resolve WORD and refresh stale PATH entries before execution."

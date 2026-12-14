@@ -7,10 +7,24 @@
 
 (in-package #:cclsh)
 
+(defun dispatch--interrupt-p (condition)
+  "True when CONDITION is the Ctrl-C interrupt of in-process Lisp."
+  #+sbcl (typep condition 'sb-sys:interactive-interrupt)
+  #-sbcl (declare (ignore condition))
+  #-sbcl nil)
+
+(defun dispatch--condition-status (condition)
+  "Exit status for a line ended by CONDITION: 130 after Ctrl-C, else 1."
+  (if (dispatch--interrupt-p condition) 130 1))
+
 (defun dispatch-report-error (condition)
-  "Print CONDITION in red on standard error."
+  "Print CONDITION in red on standard error. A Ctrl-C interrupt is
+   reported without the machine address SBCL attaches to it."
   (format *error-output* "~a~%"
-          (ansi-colorize (format nil "cclsh: ~a" condition) ':red))
+          (ansi-colorize (if (dispatch--interrupt-p condition)
+                             "cclsh: interrupted"
+                             (format nil "cclsh: ~a" condition))
+                         ':red))
   (force-output *error-output*)
   (values))
 
@@ -45,17 +59,45 @@
         (force-output *error-output*))
       t)))
 
+(defun dispatch--lisp-background-p (line)
+  "True when the last token of the Lisp LINE is a standalone &, the
+   shell's background marker, which cannot apply to in-process Lisp.
+   The forms are read with *READ-SUPPRESS* so nothing is interned or
+   evaluated; a comment or string ending in & is not a marker."
+  (let ((position 0)
+        (eof      (list nil))
+        (last     nil))
+    (handler-case
+        (let ((*read-suppress* t))
+          (loop
+            (multiple-value-bind (form next)
+                (read-from-string line nil eof :start position)
+              (when (eq form eof)
+                (return))
+              (setf last (subseq line position next)
+                    position next))))
+      (error () nil))
+    (and last
+         (string= (string-trim *whitespace-characters* last) "&"))))
+
 (defun dispatch-lisp (line)
   "Evaluate LINE as Lisp forms, print the values REPL style and update
    the * ** *** variables. Returns a shell helper's recorded status,
    zero after ordinary successful Lisp, or one after an error."
+  (when (dispatch--lisp-background-p line)
+    (dispatch--report-red "cclsh: cannot background a Lisp form")
+    (return-from dispatch-lisp 1))
   (handler-case
       (let ((position 0)
             (eof      (list nil))
             (*lisp-dispatch-status-cell* (list nil)))
         (loop
           (multiple-value-bind (form next)
-              (read-from-string line nil eof :start position)
+              (handler-case
+                  (read-from-string line nil eof :start position)
+                (end-of-file ()
+                  (dispatch--report-red "cclsh: incomplete Lisp form")
+                  (return 1)))
             (when (eq form eof)
               (return (or (first *lisp-dispatch-status-cell*) 0)))
             (setf position next)
@@ -70,7 +112,7 @@
                 (format t "~s~%" value))))))
     (serious-condition (condition)
       (dispatch-report-error condition)
-      1)))
+      (dispatch--condition-status condition))))
 
 (defun dispatch--lone-value-status (line)
   "REPL fallback once command resolution has failed: a lone word that
@@ -139,14 +181,20 @@ Reject a background change like any other builtin command."
                              words background)
                             (and (not background)
                                  (dispatch--lone-value-status line))
-                            (error 'command-not-found-error
-                                   :name (first words)))))))))))
+                            (if (command-path-file-p (first words))
+                                (error 'command-not-executable-error
+                                       :name (first words))
+                                (error 'command-not-found-error
+                                       :name (first words))))))))))))
+    ((or command-not-executable-error process-spawn-error) (condition)
+      (dispatch-report-error condition)
+      126)
     (shell-error (condition)
       (dispatch-report-error condition)
       127)
     (serious-condition (condition)
       (dispatch-report-error condition)
-      1)))
+      (dispatch--condition-status condition))))
 
 (defun dispatch-line-executable-p (line)
   "True when LINE denotes a command or Lisp form rather than ignored input."
@@ -155,6 +203,21 @@ Reject a background change like any other builtin command."
          (not (line-comment-p trimmed))
          (not (and (>= (length trimmed) 2)
                    (string= "#!" trimmed :end2 2))))))
+(defun dispatch--debugger-trap (condition hook)
+  "Debugger hook for one dispatched line: the shell never enters the
+   debugger, so report CONDITION and leave the line with status 1."
+  (declare (ignore hook))
+  (dispatch-report-error condition)
+  (throw 'dispatch--debugger 1))
+
+(defun dispatch--with-debugger-trap (thunk)
+  "Call THUNK, turning a debugger entry (break, invoke-debugger, an
+   unhandled non-error condition) into an error report and status 1."
+  (catch 'dispatch--debugger
+    (let ((*debugger-hook* #'dispatch--debugger-trap)
+          #+sbcl (sb-ext:*invoke-debugger-hook* #'dispatch--debugger-trap))
+      (funcall thunk))))
+
 (defun dispatch-line (line)
   "Execute LINE and return its exit status, recording *LAST-STATUS*.
    Blank and top-level comment lines leave the stopped jobs exit warning
@@ -166,6 +229,8 @@ Reject a background change like any other builtin command."
                *jobs-exit-warned*
                (shiftf *jobs-exit-warned* nil))))
     (setf *last-status*
+          (dispatch--with-debugger-trap
+           (lambda ()
           (cond ((or (zerop (length trimmed)) comment-p)
                  *last-status*)
                 ((and (>= (length trimmed) 2)
@@ -177,4 +242,4 @@ Reject a background change like any other builtin command."
                  (dispatch--report-red "cclsh: incomplete shell command")
                  1)
                 (t
-                 (dispatch-command line))))))
+                 (dispatch-command line))))))))
