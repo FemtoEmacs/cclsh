@@ -392,3 +392,14 @@ by TAB becomes `(ntab`; type `)` to finish the call. Completion inserts no
 extra space or parentheses. Variables, keywords, macros and special operators
 are excluded. Strings and comments are left alone. Shell commands and paths
 keep their usual completion outside Lisp expressions.
+
+### Command regression suite
+
+Run `make check` after every modification. It checks the compiled shell's
+builtin commands, pipelines, redirections, scripts, Unicode and malformed
+inputs, along with real terminal job control and graphical tabs/completion.
+A coverage gate requires a test group for every registered builtin.
+
+[Test instructions and coverage](tests/COMMAND-TESTS.md) explain each layer.
+The [bug-search report](tests/reports/command-suite.md) records confirmed bugs,
+local fixes and the remaining SBCL limitation of `edit`.

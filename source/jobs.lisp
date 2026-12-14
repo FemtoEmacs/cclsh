@@ -468,8 +468,14 @@ before other jobs. If PREDICATE is given, consider only matching jobs."
                    (error failure)))))))))
 
 (defun job--continue-processes (job)
-  "Continue JOB with one process-group signal and wait for WCONTINUED."
-  (job--signal-group job +sigcont+)
+  "Resume JOB with one process-group signal and acknowledge its state change."
+  (let ((generations
+          #+sbcl (mapcar (lambda (process) (nth-value 2 (shell-process-snapshot process)))
+                         (job-processes job))
+          #-sbcl nil))
+    #-sbcl (declare (ignore generations))
+    (job--signal-group job +sigcont+)
+    #+sbcl (mapc #'shell-process-note-continued (job-processes job) generations))
   (job--control-auxiliaries job ':resume)
   (loop while (eq (job-refresh job) ':stopped)
         do (job--wait-for-change job))
@@ -507,7 +513,17 @@ before other jobs. If PREDICATE is given, consider only matching jobs."
         (:done
          (return (values (job-exit-status job) nil)))
         (:stopped
-         (cond ((and interactive (not (eq on-stop ':continue)))
+         (cond ((and interactive
+                     ;; A child can touch the terminal before its first handoff.
+                     ;; Resume that startup I/O stop after attendance, but do not
+                     ;; send an unsolicited SIGCONT to an already running child.
+                     (every (lambda (process)
+                              (multiple-value-bind (state code) (shell-process-snapshot process)
+                                (or (not (eq state :stopped))
+                                    (member code (list +process-sigttin+ +process-sigttou+)))))
+                            (job-processes job)))
+                (job--continue-processes job))
+               ((and interactive (not (eq on-stop ':continue)))
                 (return (values (+ 128 +sigtstp+) t)))
                (t
                 (when (and interactive (not noticed))
@@ -579,9 +595,7 @@ before other jobs. If PREDICATE is given, consider only matching jobs."
           (when attended
             (when continue
               (terminal-attributes-apply (job-attributes job)))
-            (if continue
-                (job--continue-processes job)
-                (job--signal-group job +sigcont+ :missing-ok t)))
+            (when continue (job--continue-processes job)))
           (when on-attend
             (funcall on-attend))
           (multiple-value-setq (status stopped)

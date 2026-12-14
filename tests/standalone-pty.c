@@ -107,6 +107,23 @@ int main(int argc, char **argv) {
     wait_for_foreground_job();
     send_text("\003");
     expect_text("$");
+    /* A real terminal, not mocked job records: stop, list, resume and foreground. */
+    send_text("sleep 30\r");
+    expect_text("\033]133;C\033\\");wait_for_foreground_job();send_text("\032");
+    expect_text("Stopped");expect_text("$");
+    send_text("jobs -l\r");expect_text("Stopped");expect_text("$");
+    send_text("bg\r");expect_text("$");
+    send_text("jobs\r");expect_text("Running");expect_text("$");
+    send_text("fg\r");expect_text("\033]133;C\033\\");wait_for_foreground_job();send_text("\003");expect_text("$");
+    send_text("sleep 30 &\r");expect_text("$");
+    send_text("(progn (defparameter *test-disown-group* (cclsh::job-process-group (first cclsh::*jobs*))) (values))\r");expect_text("$");
+    send_text("disown\r");expect_text("$");
+    send_text("(progn (assert (null cclsh::*jobs*)) (cclsh::process-group-kill *test-disown-group* 15) (format t \"~a~a~%\" \"NO_\" \"JOBS\") (values))\r");
+    expect_text("NO_JOBS\r\n");expect_text("$");
+    /* Foreground terminal input still works without an unsolicited startup SIGCONT. */
+    send_text("cat\r");expect_text("\033]133;C\033\\");wait_for_foreground_job();
+    send_text("tty-read-fixture\r");expect_text("tty-read-fixture\r\n");expect_text("tty-read-fixture\r\n");
+    send_text("\004");expect_text("$");
     size.ws_col = 65; size.ws_row = 18;
     if (ioctl(fd, TIOCSWINSZ, &size) < 0) fail("resize");
     send_text("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"__RESIZED__~Dx~D~%\" r c) (values))\r");
@@ -124,7 +141,7 @@ int main(int argc, char **argv) {
             child = 0; close(fd);
             if (!WIFEXITED(status) || WEXITSTATUS(status)) fail("EOF exit status");
             if (rmdir(home) < 0) fail("safe mode wrote files in isolated home");
-            puts("PASS: exact terminal geometry, bounded prompt padding, interactive input, Ctrl-C, resize and EOF");
+            puts("PASS: exact terminal geometry, bounded prompt padding, interactive input, Ctrl-C, Ctrl-Z, jobs/bg/fg/disown, resize and EOF");
             return 0;
         }
         struct pollfd pending = {fd, POLLIN, 0};

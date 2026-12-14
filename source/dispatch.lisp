@@ -173,5 +173,8 @@ Reject a background change like any other builtin command."
                  *last-status*)
                 ((line-lisp-p trimmed)
                  (dispatch-lisp line))
+                ((command-line-open-p line)
+                 (dispatch--report-red "cclsh: incomplete shell command")
+                 1)
                 (t
                  (dispatch-command line))))))

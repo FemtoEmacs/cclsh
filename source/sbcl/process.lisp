@@ -54,6 +54,8 @@
 #+linux
 (defconstant +process-f-duplicate-cloexec+ 1030)
 (defconstant +process-wuntraced+ sb-posix:wuntraced)
+;; SB-POSIX does not export WCONTINUED; Darwin and Linux use different bits.
+(defconstant +process-wcontinued+ #+darwin #x10 #-darwin #x08)
 (defconstant +process-sigkill+ sb-posix:sigkill)
 (defconstant +process-sigint+ sb-posix:sigint)
 (defconstant +process-sigquit+ sb-posix:sigquit)
@@ -201,6 +203,9 @@ them, so readers observe EOF once the final pipeline writer exits."
   "Call FUNCTION with UTF-8 foreign string pointers for STRINGS.
 
 All strings remain live until FUNCTION returns."
+  (dolist (text strings)
+    (when (find (code-char 0) text)
+      (error "Process arguments cannot contain NUL bytes.")))
   (labels ((recur (remaining reversed)
              (if (null remaining)
                  (funcall function (nreverse reversed))
@@ -321,7 +326,7 @@ race, which is necessary for pipelines and foreground job control."
 
 (defun process--wait-state (status)
   "Decode a Unix wait status into CCLSH's state and code."
-  (cond ((= status #xffff) (values ':running nil))
+  (cond ((sb-posix:wifcontinued status) (values ':running nil))
         ((= (logand status #xff) #x7f)
          (values ':stopped (logand (ash status -8) #xff)))
         ((zerop (logand status #x7f))
@@ -336,6 +341,21 @@ race, which is necessary for pipelines and foreground job control."
             (shell-process-code process) code)
       (incf (shell-process-generation process))
       (setf event (shell-process-event process)))
+    (when event (ccl:signal-semaphore event)))
+  (values))
+
+(defun shell-process-note-continued (process generation)
+  "Publish a successful SIGCONT without overwriting a newer waitpid event.
+Do not depend on a WCONTINUED wakeup to acknowledge SIGCONT: some SBCL/Darwin
+runs do not deliver one to the monitor. SIGCONT resumes a stopped process."
+  (let (event)
+    (ccl:with-lock-grabbed ((shell-process-lock process))
+      (when (and (eq (shell-process-state process) :stopped)
+                 (= generation (shell-process-generation process)))
+        (setf (shell-process-state process) :running
+              (shell-process-code process) nil
+              event (shell-process-event process))
+        (incf (shell-process-generation process))))
     (when event (ccl:signal-semaphore event)))
   (values))
 
@@ -356,7 +376,7 @@ race, which is necessary for pipelines and foreground job control."
   (loop
     (handler-case
         (multiple-value-bind (pid status)
-            (sb-posix:waitpid (shell-process-pid process) +process-wuntraced+)
+            (sb-posix:waitpid (shell-process-pid process) (logior +process-wuntraced+ +process-wcontinued+))
           (declare (ignore pid))
           (multiple-value-bind (state code) (process--wait-state status)
             (process--publish-state process state code)

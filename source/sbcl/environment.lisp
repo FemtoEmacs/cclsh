@@ -21,16 +21,21 @@
 
 (defun environment-name (designator)
   "Normalize an environment variable designator to its name string."
-  (etypecase designator
-    (symbol (symbol-name designator))
-    (string designator)))
+(let ((name (etypecase designator
+                (symbol (symbol-name designator))
+                (string designator))))
+    (when (find (code-char 0) name)
+      (error "Environment variable names cannot contain NUL bytes."))
+    name))
 
 (defun environment--set-string (name text)
   "Set NAME to TEXT while the caller owns *ENVIRONMENT-LOCK*."
+  ;; C strings cannot represent embedded NULs. Validate both backends before
+  ;; calling libc, which would otherwise silently change a shorter binding.
+  (when (or (zerop (length name)) (find #\= name)
+            (find (code-char 0) name) (find (code-char 0) text))
+    (error "Invalid environment binding: ~s" name))
   (when *session-environment*
-    (when (or (zerop (length name)) (find #\= name)
-              (find #\Null name) (find #\Null text))
-      (error "Invalid environment binding: ~s" name))
     (return-from environment--set-string
       (setf (gethash name *session-environment*) text)))
   (handler-case
