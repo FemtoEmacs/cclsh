@@ -326,3 +326,15 @@ than guessing that a foreground handoff means resuming has finished.
   application in the normal Applications folder.
 - **Checks:** run `make check`, then confirm the launcher registry and
   Spotlight list only the installed app.
+
+## Shared PATH follow-up in sbcl-sh-1.21
+
+- **Seen:** the standalone Mac app added its own PATH entries, while zsh
+  and the Finder login session could have different environments.
+- **Fix:** preserve the inherited PATH exactly. The README explains
+  configuring the normal shell PATH and publishing it to the GUI login
+  session with `launchctl setenv`. An optional generic login agent
+  repeats that operation using the account's zsh startup files.
+- **Test:** `tests/pty-path.c` starts a real PTY child and checks exact
+  inheritance for a PATH containing spaces, an empty PATH and an unset
+  PATH. Editor lookup itself does not mutate PATH.

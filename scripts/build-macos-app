@@ -28,6 +28,7 @@ otool -L build/cclsh | awk 'NR > 1 && substr($1,1,1)=="/" {print $1}' | while IF
     cp -L "$library" "$bundle/Contents/Resources/runtime/"
 done
 cp terminal/web/* "$bundle/Contents/Resources/terminal/"
+cp examples/macos/local.session-path.plist "$bundle/Contents/Resources/"
 sh scripts/install-sbcl-licenses "$bundle/Contents/Resources/licenses"
 # An app cannot support an older OS than its bundled runtime or native library.
 minimum_os=$(

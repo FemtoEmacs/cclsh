@@ -18,8 +18,7 @@
 extern char **environ;
 static int replaced(const char *s) {
     return !strncmp(s,"DYLD_LIBRARY_PATH=",18) || !strncmp(s,"CCLSH_GUI_HAD_DYLD=",19) || !strncmp(s,"CCLSH_GUI_ORIGINAL_DYLD=",24) || !strncmp(s,"TERM=",5) || !strncmp(s,"COLORTERM=",10) ||
-           !strncmp(s,"TERM_PROGRAM=",13) || !strncmp(s,"SHELL=",6) ||
-           !strncmp(s,"PATH=",5);
+           !strncmp(s,"TERM_PROGRAM=",13) || !strncmp(s,"SHELL=",6);
 }
 int cclsh_pty_spawn(const char *shell, const char *directory, int columns, int rows, pid_t *child) {
     if (columns < 2 || rows < 2 || columns > 10000 || rows > 10000) { errno=EINVAL; return -1; }
@@ -32,14 +31,10 @@ int cclsh_pty_spawn(const char *shell, const char *directory, int columns, int r
     env[count++]="COLORTERM=truecolor";
     env[count++]="TERM_PROGRAM=CCLSH";
     char *shellvar=malloc(strlen(shell)+7);
-    const char *home=getenv("HOME"), *path=getenv("PATH");
-    if (!home) home=""; if (!path) path="/usr/bin:/bin:/usr/sbin:/sbin";
-    size_t size=strlen(home)+strlen(path)+80;
-    char *pathvar=malloc(size);
-    if (!shellvar || !pathvar) { free(shellvar); free(pathvar); free(env); errno=ENOMEM; return -1; }
+    if (!shellvar) { free(env); errno=ENOMEM; return -1; }
     snprintf(shellvar,strlen(shell)+7,"SHELL=%s",shell);
-    snprintf(pathvar,size,"PATH=%s/.local/bin:/opt/homebrew/bin:/usr/local/bin:%s",home,path);
-    env[count++]=shellvar; env[count++]=pathvar;
+    env[count++]=shellvar;
+    /* PATH is copied unchanged from the login/session environment above. */
     char *dyld=NULL,*original_dyld=NULL;
 #ifdef __APPLE__
     /* Supply bundled dylibs only to this child. Restore the original value in
@@ -48,14 +43,14 @@ int cclsh_pty_spawn(const char *shell, const char *directory, int columns, int r
     const char *slash=strrchr(shell,'/');
     if (asprintf(&dyld,"DYLD_LIBRARY_PATH=%.*s%s%s",(int)(slash?slash-shell:0),shell,previous?":":"",previous?previous:"")<0 ||
         asprintf(&original_dyld,"CCLSH_GUI_ORIGINAL_DYLD=%s",previous?previous:"")<0) {
-        free(dyld);free(original_dyld);free(shellvar);free(pathvar);free(env);errno=ENOMEM;return -1;
+        free(dyld);free(original_dyld);free(shellvar);free(env);errno=ENOMEM;return -1;
     }
     env[count++]=dyld;env[count++]=original_dyld;
     env[count++]=previous?"CCLSH_GUI_HAD_DYLD=1":"CCLSH_GUI_HAD_DYLD=0";
 #endif
     int errors[2];
 
-    if (pipe(errors)<0) { free(dyld);free(original_dyld);free(shellvar);free(pathvar);free(env);return -1; }
+    if (pipe(errors)<0) { free(dyld);free(original_dyld);free(shellvar);free(env);return -1; }
     fcntl(errors[1],F_SETFD,FD_CLOEXEC);
     struct winsize ws={(unsigned short)rows,(unsigned short)columns,0,0};
     int master=-1;
@@ -72,7 +67,7 @@ int cclsh_pty_spawn(const char *shell, const char *directory, int columns, int r
     }
     int saved=errno;
     close(errors[1]);
-    free(dyld);free(original_dyld);free(shellvar);free(pathvar);free(env);
+    free(dyld);free(original_dyld);free(shellvar);free(env);
     if (pid<0) {close(errors[0]);errno=saved;return -1;}
     int code=0;ssize_t result;
     do {result=read(errors[0],&code,sizeof(code));} while (result<0 && errno==EINTR);

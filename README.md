@@ -4,7 +4,7 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**sbcl-sh-1.2**.
+**sbcl-sh-1.21**.
 
 ## Open CCLSH as an application
 
@@ -39,8 +39,8 @@ launches it for you.
 Download the build for your Mac, unzip it, and move **CCLSH.app** into
 your Applications folder:
 
-- [CCLSH sbcl-sh-1.2 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-macos-arm64.zip)
-- [CCLSH sbcl-sh-1.2 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-macos-amd64.zip)
+- [CCLSH sbcl-sh-1.21 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-macos-arm64.zip)
+- [CCLSH sbcl-sh-1.21 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-macos-amd64.zip)
 
 The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
 requires macOS 15 or newer. Source builds use the OS requirements of
@@ -162,21 +162,21 @@ sequence. Cursor color follows the application's theme. Another program
 can change the cursor shape afterward; reload the configuration to
 request it again.
 
-## Linux installers — version sbcl-sh-1.2
+## Linux installers — version sbcl-sh-1.21
 
 No Lisp installation or compiler is needed. Choose the package for your
 CPU:
 
 ```lisp
 ((cpu debian/ubuntu-installer portable-installer)
- ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.2 — AMD64 .deb" "cclsh sbcl-sh-1.2 — AMD64 .tar.gz")
- ("ARM64 (aarch64)" "cclsh sbcl-sh-1.2 — ARM64 .deb" "cclsh sbcl-sh-1.2 — ARM64 .tar.gz"))
+ ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.21 — AMD64 .deb" "cclsh sbcl-sh-1.21 — AMD64 .tar.gz")
+ ("ARM64 (aarch64)" "cclsh sbcl-sh-1.21 — ARM64 .deb" "cclsh sbcl-sh-1.21 — ARM64 .tar.gz"))
 ```
 
-- [cclsh sbcl-sh-1.2 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-linux-amd64.deb)
-- [cclsh sbcl-sh-1.2 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-linux-amd64.tar.gz)
-- [cclsh sbcl-sh-1.2 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-linux-arm64.deb)
-- [cclsh sbcl-sh-1.2 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.2/sbcl-sh-1.2-linux-arm64.tar.gz)
+- [cclsh sbcl-sh-1.21 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-amd64.deb)
+- [cclsh sbcl-sh-1.21 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-amd64.tar.gz)
+- [cclsh sbcl-sh-1.21 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-arm64.deb)
+- [cclsh sbcl-sh-1.21 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-arm64.tar.gz)
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your
 CPU. The `.deb` records its required system-library versions; older
@@ -187,7 +187,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in
 your download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./sbcl-sh-1.2-linux-amd64.deb
+sudo apt install ./sbcl-sh-1.21-linux-amd64.deb
 ```
 
 Then open **CCLSH** from your applications menu.
@@ -207,7 +207,7 @@ requires GTK 3 and VTE 2.91 system libraries; the `.deb` installs these
 automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
-[version sbcl-sh-1.2 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.2).
+[version sbcl-sh-1.21 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.21).
 
 ## Build on macOS
 
@@ -436,9 +436,7 @@ If none is installed, it recommends [installing Chezweb](https://github.com/Femt
 Spaces and Unicode in filenames are passed directly to the editor. The
 editor's exit status is returned to the shell.
 
-Releases follow the sequence **sbcl-sh-1.0**, **sbcl-sh-1.1**,
-**sbcl-sh-1.2**, **sbcl-sh-1.3**, and so on. The command remains
-`cclsh`.
+The current release is **sbcl-sh-1.21**. The command remains `cclsh`.
 
 ### How `edit` finds installed editors
 
@@ -454,23 +452,83 @@ installed CCLSH works for all users; editor lookup uses no developer's
 username or source path. Zsh aliases and settings in `.zshrc` are
 separate from CCLSH configuration.
 
-If you built Chezweb in a source directory, install it or create a link
-for your own account (replace `/full/path/to/chezweb` with your
-executable):
+### Shared PATH for editors and other programs
+
+CCLSH inherits PATH from the process or login session that starts it.
+The Mac app passes that PATH unchanged to its shell. It does not add
+private PATH entries. Linux does the same. Commands launched by CCLSH
+inherit the resulting environment.
+
+`.zshrc` and `.bashrc` configure their respective shells. An exported
+PATH in a terminal is inherited by programs started from that terminal.
+It does not update the already-running Finder or desktop session.
+Aliases such as `alias emacs=...` are shell commands, not PATH entries.
+
+Add editor executable directories to your normal shell configuration.
+For zsh, edit `~/.zshrc`; for interactive bash, edit `~/.bashrc`:
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-ln -s /full/path/to/chezweb "$HOME/.local/bin/chezweb"
+export PATH="/full/path/to/chezweb-directory:$PATH"
 ```
 
-An editor installed in a system command folder or `/Applications` is
-available to accounts that have permission to execute it. Per-account
-links stay in that account's own home directory. No link into another
-user's home is required.
+On macOS, Emacs.app's executable directory can also be included:
 
-The generated Mac app stays in `build/apps.noindex/CCLSH.app` so it
-does not appear as a second installed application in the launcher.
-`make check` unregisters that test copy after it runs. Building also
-retires the generated app location used by earlier releases. These
-steps apply automatically to every account and leave installed apps
-in Applications untouched.
+```sh
+export PATH="/Applications/Emacs.app/Contents/MacOS:$PATH"
+```
+
+Use directories containing the actual executables. No link is needed.
+These settings belong to the shared shell environment, not to
+`~/.config/cclsh/startup.lisp`.
+
+#### macOS apps started from Finder
+
+In a terminal whose PATH is configured correctly, run:
+
+```sh
+launchctl setenv PATH "$PATH"
+```
+
+This shares that PATH with newly launched GUI applications in your login
+session. Quit and reopen CCLSH afterward. Existing windows retain their
+previous environment. The command affects the current login; use the
+following login agent to repeat it automatically after login.
+
+The included agent asks zsh to load the normal login and interactive
+configuration, then exports its PATH to the GUI session:
+
+```sh
+mkdir -p "$HOME/Library/LaunchAgents"
+cp /Applications/CCLSH.app/Contents/Resources/local.session-path.plist "$HOME/Library/LaunchAgents/"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.session-path.plist"
+```
+
+If your app is in `~/Applications`, use that location in the copy
+command. Source checkouts also include the file under `examples/macos`.
+
+If the agent is already loaded, refresh it with:
+
+```sh
+launchctl kickstart "gui/$(id -u)/local.session-path"
+```
+
+This is a per-user session setting shared by GUI applications. Each
+account uses its own shell configuration; no username is embedded in the
+agent. Users of bash can replace `/bin/zsh` with `/bin/bash` and
+configure bash's login file to load `~/.bashrc`.
+
+On Linux, configure the desktop's login/session environment and log out
+and back in. A CCLSH started from a terminal immediately inherits that
+terminal's exported PATH.
+
+To inspect PATH in CCLSH, type `(getenv "PATH")`. `type chezweb` and
+`type emacs` show which executables PATH finds. `edit` retains its
+Chezweb, terminal Emacs, Neovim preference and its standard editor/app
+lookup; that lookup does not change PATH.
+
+The generated Mac app stays in `build/apps.noindex/CCLSH.app` so it does
+not appear as a second installed application in the launcher. `make
+check` unregisters that test copy after it runs. Building also retires
+the generated app location used by earlier releases. These steps apply
+automatically to every account and leave installed apps in Applications
+untouched.

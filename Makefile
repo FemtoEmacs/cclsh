@@ -30,7 +30,7 @@ build/cclsh: $(SOURCES) build/libcolorlisp-tree-sitter.so
 build/libcolorlisp-tree-sitter.so: $(shell find vendor/colorlisp -type f \( -name '*.c' -o -name '*.h' \)) scripts/build-native-sbcl.lisp
 	mkdir -p build
 	$(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script scripts/build-native-sbcl.lisp
-build/apps.noindex/CCLSH.app.stamp: build/cclsh build/libcolorlisp-tree-sitter.so $(GUI_SOURCES) scripts/build-macos-app
+build/apps.noindex/CCLSH.app.stamp: build/cclsh build/libcolorlisp-tree-sitter.so $(GUI_SOURCES) scripts/build-macos-app examples/macos/local.session-path.plist
 	sh scripts/build-macos-app
 build/cclsh-terminal: terminal/linux/main.c
 	mkdir -p build
@@ -58,9 +58,13 @@ build/standalone-pty: tests/standalone-pty.c
 build/job-control-child: tests/job-control-child.c
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror $< -o $@
-check: all build/standalone-pty build/job-control-child check-app
+build/pty-path: tests/pty-path.c terminal/pty.c terminal/pty.h
+	mkdir -p build
+	$(CC) -std=c99 -Wall -Wextra -Werror tests/pty-path.c terminal/pty.c -o $@ $(if $(filter Linux,$(UNAME_S)),-lutil,)
+check: all build/standalone-pty build/job-control-child build/pty-path check-app
 	sh tests/standalone.sh "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh"
+	build/pty-path
 	sh tests/desktop-installer.sh
 	CCLSH_SAFE=1 build/cclsh tests/lisp-completion.lisp
 	CCLSH_SAFE=1 $(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script tests/run-commands.lisp
