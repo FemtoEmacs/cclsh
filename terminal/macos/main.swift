@@ -211,10 +211,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
             }
             guard let second=other else { return }
             if stage==3 {
-                if app.active === self { stage=4;self.type("(ntab)\r") };return
+                if self.window.tabGroup?.selectedWindow === self.window { stage=4;self.type("(ntab)\r") };return
             }
             if stage==4 {
-                if app.active === second { stage=5;second.type("(xtab)\r") };return
+                if self.window.tabGroup?.selectedWindow === second.window { stage=5;second.type("(xtab)\r") };return
             }
             if stage==5 {
                 if app.sessions.count==1 {

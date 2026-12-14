@@ -220,6 +220,47 @@ symbol, or SETF name."
           (force-output)
           0)))))
 
+(defvar *file-editor-search-apps* t
+  "Whether discovery checks standard macOS app locations.")
+(defvar *file-editor-search-standard-locations* t
+  "Whether discovery checks user and system command locations beyond PATH.")
+
+(defun file-editor--home ()
+  "Read this account's home at runtime, never from the saved build image."
+  (let ((home (getenv "HOME")))
+    (when (and home (plusp (length home)))
+      (uiop:ensure-directory-pathname home))))
+
+(defun file-editor--bin-directories ()
+  "Standard per-account and system executable directories."
+  (when *file-editor-search-standard-locations*
+    (append (when (file-editor--home)
+              (list (merge-pathnames ".local/bin/" (file-editor--home))))
+            (list #P"/usr/local/bin/" #+darwin #P"/opt/homebrew/bin/"
+                  #P"/usr/bin/" #P"/bin/"))))
+
+(defun file-editor--app-directories ()
+  "Standard macOS application locations for this account and all accounts."
+  (when *file-editor-search-apps*
+    #+darwin (append (when (file-editor--home)
+                      (list (merge-pathnames "Applications/" (file-editor--home))))
+                    (list #P"/Applications/"))
+    #-darwin nil))
+
+(defun file-editor--program (name)
+  "Find an editor through PATH, standard command locations, then Mac apps."
+  (or (path--search-uncached name)
+      (loop for directory in (file-editor--bin-directories)
+            for path = (namestring (merge-pathnames name directory))
+            when (path--executable-p path) return path)
+      (let ((relative
+              (cond ((string= name "chezweb") "Chezweb.app/Contents/MacOS/chezweb")
+                    ((string= name "emacs") "Emacs.app/Contents/MacOS/Emacs"))))
+        (when relative
+          (loop for directory in (file-editor--app-directories)
+                for path = (namestring (merge-pathnames relative directory))
+                when (path--executable-p path) return path)))))
+
 (defcommand edit (&optional file)
   "Edit FILE (or open a blank editor): Chezweb, Emacs -nw, then Neovim.
 If no editor is installed, recommend Chezweb. FILE may be a new file."
@@ -231,7 +272,7 @@ If no editor is installed, recommend Chezweb. FILE may be a new file."
                                      (current-directory)))))
          (selection
            (loop for (name . options) in '(("chezweb") ("emacs" "-nw") ("nvim"))
-                 for program = (path--search-uncached name)
+                 for program = (file-editor--program name)
                  when program return (cons program options))))
     (if selection
         (apply #'run (first selection)

@@ -137,6 +137,7 @@
   (shell-case (format nil "(progn (load ~s) (values))" (namestring (truename "tests/lisp-completion.lisp"))) :contains "PASS:"))
 (defun fixture-file (name text &optional executable)
   (let ((path (concatenate 'string *command-root* name)))
+    (ensure-directories-exist path)
     (with-open-file (stream path :direction :output :if-exists :supersede :external-format :utf-8)
       (write-string text stream))
     (when executable (sb-posix:chmod path #o700))
@@ -185,7 +186,7 @@
                              (format nil "#!/bin/sh~%printf '~a'~%printf '<%s>' \"$@\"~%printf '\\n'~%exit 0~%" name) t))
              (invoke (expected &optional (file t))
                (shell-case
-                (format nil "(progn (setenv ~s ~s) (edit~a) (values))"
+                (format nil "(progn (setf cclsh::*file-editor-search-apps* nil cclsh::*file-editor-search-standard-locations* nil) (setenv ~s ~s) (edit~a) (values))"
                         "PATH" base (if file (format nil " ~s" "notes ação.md") ""))
                 :output (nl expected))))
       (editor "nvim") (invoke (format nil "nvim<~a>" target))
@@ -195,8 +196,29 @@
       (fixture-file "editors/chezweb" (format nil "#!/bin/sh~%exit 23~%") t)
       (shell-case (format nil "(progn (setenv ~s ~s) (edit ~s))" "PATH" base "new-file.md") :status 23))))
 (command-test edit-recommends-chezweb ()
-  (shell-case "(progn (setenv \"PATH\" \"/no-editor-fixture\") (edit \"new.md\"))"
+  (shell-case "(progn (setf (symbol-function 'cclsh::file-editor--program) (lambda (name) (declare (ignore name)) nil)) (edit \"new.md\"))"
               :status 127 :error-contains "install Chezweb"))
+(command-test editor-discovery-path-precedence ()
+  (let ((path (fixture-file "path-editors/emacs" (format nil "#!/bin/sh~%exit 0~%") t)))
+    (shell-case (format nil "(progn (setenv ~s ~s) (assert (equal (cclsh::file-editor--program ~s) ~s)) (values))"
+                        "PATH" (namestring (uiop:pathname-directory-pathname path)) "emacs" path) :output "")))
+#+darwin
+(command-test mac-editor-app-discovery ()
+  (shell-case "(let* ((home (uiop:ensure-directory-pathname (getenv \"HOME\"))) (app (merge-pathnames \"Applications/Emacs.app/Contents/MacOS/Emacs\" home))) (ensure-directories-exist app) (with-open-file (s app :direction :output :if-exists :supersede) (write-line \"#!/bin/sh\" s) (write-line \"exit 0\" s)) (sb-posix:chmod (namestring app) #o700) (setenv \"PATH\" \"/no-path-editors\") (setf cclsh::*file-editor-search-standard-locations* nil) (assert (equal (cclsh::file-editor--program \"emacs\") (namestring app))) (values))" :output ""))
+(command-test editor-discovery-follows-runtime-home ()
+  (let ((homes nil) (links nil))
+    (dolist (name '("account-a" "account with spaces"))
+      (let* ((home (concatenate 'string *command-root* name "/"))
+             (program (fixture-file (concatenate 'string name "/source/chezweb")
+                                    (format nil "#!/bin/sh~%exit 0~%") t))
+             (link (concatenate 'string home ".local/bin/chezweb")))
+        (ensure-directories-exist link)
+        (sb-posix:symlink program link)
+        (push home homes) (push link links)))
+    ;; Change HOME twice within the SAME process: no build-user or first-user cache.
+    (shell-case
+     (format nil "(progn (setenv ~s ~s) (loop for home in '~s for expected in '~s do (setenv ~s home) (assert (equal (cclsh::file-editor--program ~s) expected))) (values))"
+             "PATH" "/no-path-editors" homes links "HOME" "chezweb") :output "")))
 (command-test pipeline-backpressure-and-lengths ()
   (dolist (size '(0 1 1024 65536 262144))
     (shell-case (format nil "(multiple-value-bind (text status) (capture (:lisp (write-string (make-string ~d :initial-element #\\x))) (wc \"-c\")) (assert (zerop status)) (assert (= ~d (parse-integer text))) (values))" size size) :output "")))

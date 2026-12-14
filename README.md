@@ -4,7 +4,7 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**sbcl-sh-1.0**.
+**sbcl-sh-1.1**.
 
 ## Open CCLSH as an application
 
@@ -37,8 +37,8 @@ for you.
 Download the build for your Mac, unzip it, and move **CCLSH.app** into your
 Applications folder:
 
-- [CCLSH sbcl-sh-1.0 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-macos-arm64.zip)
-- [CCLSH sbcl-sh-1.0 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-macos-amd64.zip)
+- [CCLSH sbcl-sh-1.1 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-macos-arm64.zip)
+- [CCLSH sbcl-sh-1.1 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-macos-amd64.zip)
 
 The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
 requires macOS 15 or newer. Source builds use the OS requirements of your
@@ -159,14 +159,14 @@ sequence. Cursor color follows the application's theme.
 Another program can change the cursor shape afterward; reload the
 configuration to request it again.
 
-## Linux installers — version sbcl-sh-1.0
+## Linux installers — version sbcl-sh-1.1
 
 No Lisp installation or compiler is needed. Choose the package for your CPU:
 
 | CPU | Debian/Ubuntu installer | Portable installer |
 | --- | --- | --- |
-| AMD64 (Intel/AMD, `x86_64`) | [cclsh sbcl-sh-1.0 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-amd64.deb) | [cclsh sbcl-sh-1.0 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-amd64.tar.gz) |
-| ARM64 (`aarch64`) | [cclsh sbcl-sh-1.0 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-arm64.deb) | [cclsh sbcl-sh-1.0 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-arm64.tar.gz) |
+| AMD64 (Intel/AMD, `x86_64`) | [cclsh sbcl-sh-1.1 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-linux-amd64.deb) | [cclsh sbcl-sh-1.1 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-linux-amd64.tar.gz) |
+| ARM64 (`aarch64`) | [cclsh sbcl-sh-1.1 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-linux-arm64.deb) | [cclsh sbcl-sh-1.1 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.1/sbcl-sh-1.1-linux-arm64.tar.gz) |
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your CPU.
 The `.deb` records its required system-library versions; older distributions
@@ -177,7 +177,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in your
 download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./sbcl-sh-1.0-linux-amd64.deb
+sudo apt install ./sbcl-sh-1.1-linux-amd64.deb
 ```
 
 Then open **CCLSH** from your applications menu.
@@ -196,7 +196,7 @@ Then open **CCLSH** from your applications menu. The portable window requires
 GTK 3 and VTE 2.91 system libraries; the `.deb` installs these automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
-[version sbcl-sh-1.0 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.0).
+[version sbcl-sh-1.1 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.1).
 
 ## Build on macOS
 
@@ -417,3 +417,27 @@ editor's exit status is returned to the shell.
 
 Releases follow the sequence **sbcl-sh-1.0**, **sbcl-sh-1.1**,
 **sbcl-sh-1.2**, **sbcl-sh-1.3**, and so on. The command remains `cclsh`.
+
+### How `edit` finds installed editors
+
+For each editor, CCLSH first searches PATH, then the current user's
+`~/.local/bin` and the usual system command folders (`/usr/local/bin`,
+`/usr/bin`, `/bin`, and `/opt/homebrew/bin` on macOS). On macOS it also checks
+`~/Applications` and `/Applications` for Chezweb.app and Emacs.app.
+The priority remains Chezweb, then terminal Emacs, then Neovim.
+
+The home directory is read at runtime for each account. The same installed
+CCLSH works for all users; editor lookup uses no developer's username or source path.
+Zsh aliases and settings in `.zshrc` are separate from CCLSH configuration.
+
+If you built Chezweb in a source directory, install it or create a link for
+your own account (replace `/full/path/to/chezweb` with your executable):
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -s /full/path/to/chezweb "$HOME/.local/bin/chezweb"
+```
+
+An editor installed in a system command folder or `/Applications` is available
+to accounts that have permission to execute it. Per-account links stay in that
+account's own home directory. No link into another user's home is required.
