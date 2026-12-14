@@ -55,3 +55,9 @@ implemented, rather than reported as defects.
 - The stopped-job hang was reproduced separately by the real PTY regression.
 
 The `edit` source limitation is printed explicitly and remains unfixed.
+
+## sbcl-sh-1.0 update
+
+The public `edit` command now opens files in Chezweb, terminal Emacs or Neovim.
+It no longer depends on SBCL definition-source recording. The suite tests the
+editor priority and arguments with local executable fixtures.

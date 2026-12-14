@@ -185,14 +185,12 @@ edit, jobs, disown, fg, bg and zoxide-setup. Saved cclsh images include
 Quicklisp; quicklisp-setup loads or installs it when running from an unsaved
 development image. commands lists everything currently defined.
 
-edit NAME opens the recorded function definition in a temporary UTF-8 Lisp
-file using VISUAL, EDITOR, or vi, in that order. After a successful editor
-exit it displays a Colordiff before-and-after view with Lisp syntax
-highlighting, evaluates the edited form in the function's package, and
-installs the new definition in the running image. The original source file is
-not changed, and the edited text remains available to later edit calls. From
-Lisp, NAME may be a function object or symbol. CCL's native source notes
-provide the definition; no SB-INTROSPECT is needed.")
+edit FILE opens a text or source file. A new filename creates a new file
+when you save it. With no filename, edit opens a blank editor.
+It chooses chezweb from PATH first, then emacs -nw (text mode), then nvim.
+If none is available, it recommends installing Chezweb:
+https://github.com/FemtoEmacs/Femto-Emacs/releases/latest
+From Lisp, use (edit \"notes.md\"). Editor exit status becomes the command status.")
 
     ("pipelines" "pipe, capture, glob, seq, all and any"
      "Write each stage as (command argument...). Use bare words for lowercase

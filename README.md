@@ -4,13 +4,13 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**2.1.0-sbcl.2**.
+**sbcl-sh-1.0**.
 
 ## Open CCLSH as an application
 
 CCLSH now has **its own terminal window and launch icon**.
 
-- **macOS:** open `CCLSH.app` in `~/Applications`, or search for **CCLSH**
+- **macOS:** open `CCLSH.app` in Applications, or search for **CCLSH**
   in Spotlight. You can keep its icon in the Dock.
 - **Linux:** after installing the package, select **CCLSH** from your
   applications menu. The desktop launcher opens its own window.
@@ -37,8 +37,8 @@ for you.
 Download the build for your Mac, unzip it, and move **CCLSH.app** into your
 Applications folder:
 
-- [CCLSH 2.1.0-sbcl.2 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-macos-arm64.zip)
-- [CCLSH 2.1.0-sbcl.2 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-macos-amd64.zip)
+- [CCLSH sbcl-sh-1.0 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-macos-arm64.zip)
+- [CCLSH sbcl-sh-1.0 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-macos-amd64.zip)
 
 The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
 requires macOS 15 or newer. Source builds use the OS requirements of your
@@ -159,14 +159,14 @@ sequence. Cursor color follows the application's theme.
 Another program can change the cursor shape afterward; reload the
 configuration to request it again.
 
-## Linux installers — version 2.1.0-sbcl.2
+## Linux installers — version sbcl-sh-1.0
 
 No Lisp installation or compiler is needed. Choose the package for your CPU:
 
 | CPU | Debian/Ubuntu installer | Portable installer |
 | --- | --- | --- |
-| AMD64 (Intel/AMD, `x86_64`) | [cclsh 2.1.0-sbcl.2 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-linux-amd64.deb) | [cclsh 2.1.0-sbcl.2 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-linux-amd64.tar.gz) |
-| ARM64 (`aarch64`) | [cclsh 2.1.0-sbcl.2 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-linux-arm64.deb) | [cclsh 2.1.0-sbcl.2 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/v2.1.0-sbcl.2/cclsh-2.1.0-sbcl.2-linux-arm64.tar.gz) |
+| AMD64 (Intel/AMD, `x86_64`) | [cclsh sbcl-sh-1.0 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-amd64.deb) | [cclsh sbcl-sh-1.0 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-amd64.tar.gz) |
+| ARM64 (`aarch64`) | [cclsh sbcl-sh-1.0 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-arm64.deb) | [cclsh sbcl-sh-1.0 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.0/sbcl-sh-1.0-linux-arm64.tar.gz) |
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your CPU.
 The `.deb` records its required system-library versions; older distributions
@@ -177,7 +177,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in your
 download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./cclsh-2.1.0-sbcl.2-linux-amd64.deb
+sudo apt install ./sbcl-sh-1.0-linux-amd64.deb
 ```
 
 Then open **CCLSH** from your applications menu.
@@ -196,7 +196,7 @@ Then open **CCLSH** from your applications menu. The portable window requires
 GTK 3 and VTE 2.91 system libraries; the `.deb` installs these automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
-[version 2.1.0-sbcl.2 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/v2.1.0-sbcl.2).
+[version sbcl-sh-1.0 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.0).
 
 ## Build on macOS
 
@@ -206,55 +206,47 @@ SBCL and make.
 If you use Homebrew, `brew install sbcl` supplies SBCL. Apple's
 command-line tools already include make and a C compiler.
 
-From this directory:
+The same commands work on **macOS Apple Silicon and macOS Intel**:
 
 ```sh
 make
 make check
-make install
+sudo make install
 ```
 
-`make` builds CCLSH.app as well as the bundled Lisp sources and the native
-syntax-highlighting library. It needs no Clozure CL, Quicklisp, Nix,
-or network connection. ASDF is included with SBCL and is used
-internally; there is nothing else to install.
+`make` detects the operating system and native architecture. It builds the
+standalone app, the SBCL shell and the syntax-highlighting library. No separate
+architecture flag, Clozure CL, Quicklisp download or browser build is needed.
+Use SBCL and the compiler installed for the Mac you are building on.
 
-The first build takes longer because it compiles the bundled language
-grammars.
+`make check` runs the complete command, terminal and graphical regression suite.
+Run it after every change.
 
-`make install` installs `~/Applications/CCLSH.app` and these command-line\nfiles for your account:
+`sudo make install` installs for all accounts:
 
-- `~/.local/bin/cclsh`
-- `~/.local/lib/cclsh/libcolorlisp-tree-sitter.so`
-- `~/.local/share/cclsh/licenses/`
+- `/Applications/CCLSH.app`
+- `/usr/local/bin/cclsh`
+- `/usr/local/lib/cclsh/libcolorlisp-tree-sitter.so`
+- `/usr/local/share/cclsh/licenses/`
 
-Run it directly:
+Open **CCLSH** from Applications or Spotlight. For command-line use:
 
 ```sh
-~/.local/bin/cclsh --version
-~/.local/bin/cclsh
+/usr/local/bin/cclsh --version
+/usr/local/bin/cclsh
 ```
 
-To use `cclsh` without its full path, add `~/.local/bin` to your
-existing shell's PATH. For the current session: `export
-PATH="$HOME/.local/bin:$PATH"`.
+The installed app includes SBCL and the Lisp libraries. It runs without the
+source checkout or an installed Lisp compiler. An Apple Silicon build is
+ARM64; an Intel build is x86-64. The workflow builds and tests each separately.
 
-The installed application includes the SBCL runtime and all Lisp
-libraries.
+For an installation limited to your own account, use:
 
-It needs neither an installed SBCL nor the source checkout to run.
-Keep its bundled native library at the installed location. No Lisp
-knowledge is needed to start it or run external commands.
+```sh
+make install PREFIX="$HOME/.local" APPSDIR="$HOME/Applications"
+```
 
-Build on each architecture with its matching SBCL and C compiler. An
-Apple Silicon build produces an ARM64 executable; an Intel build
-produces an x86-64 executable. These are native builds, not a
-universal binary. The GitHub workflow builds, tests and installs
-independently on both architectures.
-
-To install elsewhere, use `make install PREFIX=/your/directory`. For
-packaging, use `make install PREFIX=/usr/local
-DESTDIR=/staging/directory`.
+For packaging, both `PREFIX` and `DESTDIR` can be overridden.
 
 The executable finds its library beside itself (the build layout), or
 in `../lib/cclsh` relative to its actual executable (the installed
@@ -402,4 +394,26 @@ A coverage gate requires a test group for every registered builtin.
 
 [Test instructions and coverage](tests/COMMAND-TESTS.md) explain each layer.
 The [bug-search report](tests/reports/command-suite.md) records confirmed bugs,
-local fixes and the remaining SBCL limitation of `edit`.
+fixes found by the command suite. `edit` now opens files in an external editor.
+
+### Edit a text or source file
+
+```sh
+edit notes.md
+```
+
+From Lisp, use `(edit "notes.md")`. A new filename lets you create a new file;
+`edit` without a filename opens a blank editor.
+
+The shell searches PATH in this order:
+
+1. **Chezweb** (`chezweb`).
+2. **Emacs in text mode** (`emacs -nw`).
+3. **Neovim** (`nvim`).
+
+If none is installed, it recommends [installing Chezweb](https://github.com/FemtoEmacs/Femto-Emacs/releases/latest).
+Spaces and Unicode in filenames are passed directly to the editor. The
+editor's exit status is returned to the shell.
+
+Releases follow the sequence **sbcl-sh-1.0**, **sbcl-sh-1.1**,
+**sbcl-sh-1.2**, **sbcl-sh-1.3**, and so on. The command remains `cclsh`.

@@ -1,7 +1,7 @@
 name: CCLSH application installers
 on:
   push:
-    tags: ['v*-sbcl.*']
+    tags: ['sbcl-sh-*']
   workflow_dispatch:
     inputs:
       publish:
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+            test "$GITHUB_REF_NAME" = "$(cat VERSION)"
           fi
           test -s "release-notes/v$(cat VERSION).md"
       - name: Compile, test CLI and independent window, and package
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="cclsh-$(cat VERSION)-linux-${{ matrix.arch }}"
+          base="$(cat VERSION)-linux-${{ matrix.arch }}"
           test "$(dpkg-deb -f "dist/$base.deb" Architecture)" = '${{ matrix.arch }}'
           sudo apt-get install -y "$PWD/dist/$base.deb"
           desktop-file-validate /usr/share/applications/org.femtoemacs.cclsh.desktop
@@ -86,10 +86,16 @@ jobs:
           make install PREFIX="$RUNNER_TEMP/cclsh-installed" APPSDIR="$RUNNER_TEMP/Applications"
           codesign --verify --strict "$RUNNER_TEMP/Applications/CCLSH.app"
           CCLSH_SAFE=1 "$RUNNER_TEMP/Applications/CCLSH.app/Contents/MacOS/cclsh-terminal" --self-test
+      - name: Verify system-wide macOS install
+        run: |
+          sudo make install
+          /usr/local/bin/cclsh --version
+          codesign --verify --strict /Applications/CCLSH.app
+          CCLSH_SAFE=1 /Applications/CCLSH.app/Contents/MacOS/cclsh-terminal --self-test
       - name: Package the app
         run: |
           mkdir -p dist
-          base="cclsh-$(cat VERSION)-macos-${{ matrix.arch }}"
+          base="$(cat VERSION)-macos-${{ matrix.arch }}"
           ditto -c -k --keepParent build/CCLSH.app "dist/$base.zip"
           (cd dist && shasum -a 256 "$base.zip" > "$base.sha256")
       - uses: actions/upload-artifact@v4
@@ -114,12 +120,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v$(cat VERSION)"
+          tag="$(cat VERSION)"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
             gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "CCLSH $(cat VERSION) — independent terminal application" \
+              --title "$(cat VERSION) — tabs, file editing and command regressions" \
               --notes-file "release-notes/v$(cat VERSION).md" --latest
           fi

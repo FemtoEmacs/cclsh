@@ -10,7 +10,7 @@ case $(uname -m) in
     *) echo 'Supported Linux architectures: AMD64 and ARM64.' >&2; exit 1 ;;
 esac
 version=$(cat VERSION)
-debversion=$(printf '%s' "$version" | sed 's/-sbcl\./+sbcl./')
+debversion="1:${version#sbcl-sh-}"
 actual=$(CCLSH_SAFE=1 build/cclsh --version)
 case "$actual" in "cclsh $version "*) ;; *) echo "Version mismatch: $actual" >&2; exit 1 ;; esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/cclsh-package.XXXXXX")
@@ -52,7 +52,7 @@ Description: Standalone SBCL Common Lisp shell
  Includes the SBCL runtime, Lisp libraries and syntax highlighting.
  Uses cclsh syntax; POSIX shell syntax is planned for a later version.
 CONTROL
-base=cclsh-$version-linux-$arch
+base=$version-linux-$arch
 dpkg-deb --root-owner-group --build "$stage/deb" "$root/dist/$base.deb"
 mkdir -p "$stage/$base/bin" "$stage/$base/lib/cclsh" "$stage/$base/share/cclsh"
 cp "$stage/deb/usr/bin/cclsh" "$stage/deb/usr/bin/cclsh-terminal" "$stage/$base/bin/"

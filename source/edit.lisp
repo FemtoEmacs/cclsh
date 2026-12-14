@@ -191,7 +191,7 @@ terminal editor.")
   (force-output)
   0)
 
-(defcommand edit (definition)
+(defun edit-definition (definition)
   "Edit a recorded function definition in VISUAL or EDITOR, install it in the
 running image, and show a syntax-highlighted diff. DEFINITION may be a function,
 symbol, or SETF name."
@@ -209,7 +209,7 @@ symbol, or SETF name."
         :close-stream
         (let ((status (definition-edit--run-editor editor-words temporary-path)))
           (unless (zerop status)
-            (return-from edit status)))
+            (return-from edit-definition status)))
         (let ((after (definition-edit--read-file temporary-path)))
           (definition-edit--read-forms
            after
@@ -219,3 +219,25 @@ symbol, or SETF name."
           (format t "Updated ~s in the running image.~%" name)
           (force-output)
           0)))))
+
+(defcommand edit (&optional file)
+  "Edit FILE (or open a blank editor): Chezweb, Emacs -nw, then Neovim.
+If no editor is installed, recommend Chezweb. FILE may be a new file."
+  (when (and file (not (or (stringp file) (pathnamep file))))
+    (error "edit: supply a filename string or pathname."))
+  (let* ((filename (and file
+                        (namestring (merge-pathnames
+                                     (tilde-expand (namestring (pathname file)))
+                                     (current-directory)))))
+         (selection
+           (loop for (name . options) in '(("chezweb") ("emacs" "-nw") ("nvim"))
+                 for program = (path--search-uncached name)
+                 when program return (cons program options))))
+    (if selection
+        (apply #'run (first selection)
+               (append (rest selection) (when filename (list filename))))
+        (progn
+          (format *error-output*
+                  "edit: install Chezweb and put chezweb on PATH:~%https://github.com/FemtoEmacs/Femto-Emacs/releases/latest~%")
+          (force-output *error-output*)
+          (command-status-record 127)))))

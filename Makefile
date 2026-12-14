@@ -1,14 +1,19 @@
 .DEFAULT_GOAL := all
 SBCL ?= sbcl
 SBCL_FLAGS ?= --dynamic-space-size 2048
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+PREFIX ?= /usr/local
+APPSDIR ?= /Applications
+else
 PREFIX ?= $(HOME)/.local
+APPSDIR ?= $(HOME)/Applications
+endif
 BINDIR ?= $(PREFIX)/bin
 LIBDIR = $(BINDIR)/../lib/cclsh
 DATADIR = $(BINDIR)/../share/cclsh
-APPSDIR ?= $(HOME)/Applications
 DESTDIR ?=
 SOURCES := $(shell find source vendor scripts -type f \( -name '*.lisp' -o -name '*.asd' -o -name '*.c' -o -name '*.h' \)) cclsh.asd VERSION
-UNAME_S := $(shell uname -s)
 GUI_SOURCES := $(shell find terminal -type f)
 .PHONY: all build check sbcl-check install uninstall clean package-linux app check-app install-app
 ifeq ($(UNAME_S),Darwin)
