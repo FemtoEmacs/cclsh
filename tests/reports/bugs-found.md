@@ -311,3 +311,18 @@ than guessing that a foreground handoff means resuming has finished.
   and `edit-selection-and-filenames`. The runtime-home test switches
   between two accounts' home directories, including a path with spaces,
   in the same process. This fix shipped in sbcl-sh-1.1.
+
+## Duplicate CCLSH launcher icons
+
+- **Seen:** the Mac launcher showed the installed app and a generated
+  build app. Removing the command-line executable did not help.
+- **Cause:** Spotlight indexed `build/CCLSH.app`; launching graphical
+  tests registered it with Launch Services again after manual removal.
+- **Fix:** build the generated app inside `build/apps.noindex` and
+  unregister that test app when the graphical check finishes. Building
+  automatically retires the old generated `build/CCLSH.app` location.
+  The paths are relative to each checkout and apply to every user; no
+  username or personal configuration is used. Keep the installed
+  application in the normal Applications folder.
+- **Checks:** run `make check`, then confirm the launcher registry and
+  Spotlight list only the installed app.

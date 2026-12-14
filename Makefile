@@ -17,7 +17,7 @@ SOURCES := $(shell find source vendor scripts -type f \( -name '*.lisp' -o -name
 GUI_SOURCES := $(shell find terminal -type f)
 .PHONY: all build check sbcl-check install uninstall clean package-linux app check-app install-app
 ifeq ($(UNAME_S),Darwin)
-all: build/CCLSH.app.stamp
+all: build/apps.noindex/CCLSH.app.stamp
 else
 all: build/cclsh-terminal
 endif
@@ -30,7 +30,7 @@ build/cclsh: $(SOURCES) build/libcolorlisp-tree-sitter.so
 build/libcolorlisp-tree-sitter.so: $(shell find vendor/colorlisp -type f \( -name '*.c' -o -name '*.h' \)) scripts/build-native-sbcl.lisp
 	mkdir -p build
 	$(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script scripts/build-native-sbcl.lisp
-build/CCLSH.app.stamp: build/cclsh build/libcolorlisp-tree-sitter.so $(GUI_SOURCES) scripts/build-macos-app
+build/apps.noindex/CCLSH.app.stamp: build/cclsh build/libcolorlisp-tree-sitter.so $(GUI_SOURCES) scripts/build-macos-app
 	sh scripts/build-macos-app
 build/cclsh-terminal: terminal/linux/main.c
 	mkdir -p build
@@ -38,14 +38,14 @@ build/cclsh-terminal: terminal/linux/main.c
 app: all
 check-app: all
 ifeq ($(UNAME_S),Darwin)
-	CCLSH_SAFE=1 build/CCLSH.app/Contents/MacOS/cclsh-terminal --self-test
+	CCLSH_SAFE=1 sh scripts/check-macos-app build/apps.noindex/CCLSH.app
 else
 	CCLSH_SAFE=1 xvfb-run -a build/cclsh-terminal --self-test
 endif
 install-app: all
 ifeq ($(UNAME_S),Darwin)
 	install -d "$(DESTDIR)$(APPSDIR)"
-	ditto build/CCLSH.app "$(DESTDIR)$(APPSDIR)/CCLSH.app"
+	ditto build/apps.noindex/CCLSH.app "$(DESTDIR)$(APPSDIR)/CCLSH.app"
 else
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(BINDIR)/../share/applications" "$(DESTDIR)$(BINDIR)/../share/icons/hicolor/scalable/apps"
 	install -m 755 build/cclsh-terminal "$(DESTDIR)$(BINDIR)/cclsh-terminal"

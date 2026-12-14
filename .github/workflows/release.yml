@@ -96,7 +96,7 @@ jobs:
         run: |
           mkdir -p dist
           base="$(cat VERSION)-macos-${{ matrix.arch }}"
-          ditto -c -k --keepParent build/CCLSH.app "dist/$base.zip"
+          ditto -c -k --keepParent build/apps.noindex/CCLSH.app "dist/$base.zip"
           (cd dist && shasum -a 256 "$base.zip" > "$base.sha256")
       - uses: actions/upload-artifact@v4
         with:

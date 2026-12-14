@@ -2,7 +2,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin
-bundle=build/CCLSH.app
+# Retire the generated location used by earlier releases for every checkout.
+# Never unregister a symlink target: it might be the installed application.
+legacy=build/CCLSH.app
+if test -d "$legacy" || test -L "$legacy"; then
+    if ! test -L "$legacy"; then
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$(pwd -P)/$legacy" >/dev/null 2>&1 || :
+    fi
+    rm -rf "$legacy"
+fi
+bundle=build/apps.noindex/CCLSH.app
 # Fresh inodes avoid stale macOS code-signature caches after rebuilding.
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/terminal" "$bundle/Contents/Resources/runtime" build/swift-cache
@@ -57,4 +66,4 @@ iconutil -c icns build/CCLSH.iconset -o "$bundle/Contents/Resources/CCLSH.icns"
 rm -f "$bundle/.built"
 codesign --force --sign - "$bundle"
 codesign --verify --strict "$bundle"
-touch build/CCLSH.app.stamp
+touch build/apps.noindex/CCLSH.app.stamp

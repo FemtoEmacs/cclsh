@@ -467,3 +467,10 @@ An editor installed in a system command folder or `/Applications` is
 available to accounts that have permission to execute it. Per-account
 links stay in that account's own home directory. No link into another
 user's home is required.
+
+The generated Mac app stays in `build/apps.noindex/CCLSH.app` so it
+does not appear as a second installed application in the launcher.
+`make check` unregisters that test copy after it runs. Building also
+retires the generated app location used by earlier releases. These
+steps apply automatically to every account and leave installed apps
+in Applications untouched.

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Exercise the generated app without leaving a second launcher registration.
+set -eu
+app=$1
+app=$(CDPATH= cd "$app" && pwd -P)
+cleanup() {
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" >/dev/null 2>&1 || :
+}
+trap cleanup 0
+trap 'exit 129' 1
+trap 'exit 130' 2
+trap 'exit 143' 15
+"$app/Contents/MacOS/cclsh-terminal" --self-test
