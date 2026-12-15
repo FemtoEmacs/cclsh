@@ -121,6 +121,8 @@ jobs:
           # The exit status of an external program.
           Probe 'cclsh -c cmd exit 7' $null 7 @('-c', 'cmd /d /c exit 7')
           if ($failed -gt 0) { throw "$failed shell tests failed" }
+          # The last probe intentionally exits 7; all assertions passed.
+          exit 0
       - name: Diagnose the shell after a failure
         if: failure()
         shell: pwsh
