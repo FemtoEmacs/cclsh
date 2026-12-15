@@ -1,0 +1,162 @@
+name: Windows installer
+# Experimental native Windows build; no installer is uploaded until tests pass. GitHub compiles
+# CCLSH with the native Windows SBCL, packs it with NSIS, installs it silently
+# as an ordinary user, runs it, uninstalls it and uploads the installer.
+# The scheme follows FemtoEmacs/Femto-Emacs (branch windows): a per-user
+# install under %LOCALAPPDATA%, no administrator rights, a Start menu entry,
+# the command added to the user's PATH, and an uninstaller that restores it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows]
+concurrency:
+  group: cclsh-windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Preserve Unix line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - name: Install SBCL and the installer compiler
+        shell: pwsh
+        run: |
+          foreach ($package in @('sbcl', 'nsis')) {
+            $ok = $false
+            for ($attempt = 1; $attempt -le 3 -and -not $ok; $attempt++) {
+              choco install $package --no-progress -y
+              $ok = $LASTEXITCODE -eq 0
+              if (-not $ok) { Start-Sleep -Seconds 15 }
+            }
+            if (-not $ok) { throw "Could not install $package" }
+          }
+          $sbcl = Get-ChildItem -Recurse -Filter sbcl.exe `
+            "$env:ProgramFiles\Steel Bank Common Lisp" | Select-Object -First 1
+          if (-not $sbcl) { throw 'sbcl.exe not found after installation' }
+          $sbcl.DirectoryName >> $env:GITHUB_PATH
+          "SBCL_HOME=$($sbcl.DirectoryName)" >> $env:GITHUB_ENV
+          "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH
+      - name: Check the C compiler
+        shell: pwsh
+        run: |
+          $target = & gcc -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -notmatch '^x86_64-.*mingw32$') {
+            throw "Expected a native Windows compiler, got $target"
+          }
+          sbcl --version
+      - name: Record native Windows capabilities
+        shell: pwsh
+        run: |
+          New-Item -Force -ItemType Directory build | Out-Null
+          & sbcl --noinform --no-userinit --no-sysinit --non-interactive `
+            --eval '(format t "SBCL features: ~s~%" *features*)' `
+            --eval '(format t "SB-POSIX: ~a~%" (handler-case (progn (require :sb-posix) "available") (error (e) (princ-to-string e))))' 2>&1 |
+            Tee-Object -FilePath build/windows-probe.log
+          if ($LASTEXITCODE -ne 0) { throw 'Windows capability probe failed' }
+      - name: Build the syntax library and CCLSH
+        shell: pwsh
+        env:
+          CC: gcc
+        run: |
+          New-Item -Force -ItemType Directory build | Out-Null
+          $flags = @('--dynamic-space-size', '2048', '--noinform',
+                     '--no-userinit', '--no-sysinit', '--script')
+          & sbcl @flags scripts/build-native-sbcl.lisp 2>&1 |
+            Tee-Object -FilePath build/windows-native.log
+          if ($LASTEXITCODE -ne 0) { throw 'Syntax library build failed' }
+          & sbcl @flags scripts/build-sbcl.lisp 2>&1 |
+            Tee-Object -FilePath build/windows-build.log
+          if ($LASTEXITCODE -ne 0) { throw 'CCLSH build failed' }
+      - name: Stage the installed files
+        shell: pwsh
+        run: |
+          $stage = 'build/windows/stage'
+          New-Item -Force -ItemType Directory "$stage/bin", "$stage/licenses" | Out-Null
+          Move-Item -Force build/cclsh.new "$stage/bin/cclsh.exe"
+          Copy-Item build/libcolorlisp-tree-sitter.so "$stage/bin/"
+          Copy-Item LICENSE "$stage/licenses/CCLSH-LICENSE"
+          foreach ($dir in Get-ChildItem -Directory vendor) {
+            $notices = Get-ChildItem $dir.FullName -File |
+              Where-Object { $_.Name -match '^(LICENSE|LICENCE|COPYING|NOTICE)' }
+            foreach ($notice in $notices) {
+              New-Item -Force -ItemType Directory "$stage/licenses/$($dir.Name)" | Out-Null
+              Copy-Item $notice.FullName "$stage/licenses/$($dir.Name)/"
+            }
+          }
+          gcc -O2 -Wall -Wextra windows/user-path.c `
+            -o "$stage/bin/cclsh-user-path.exe" -lshell32 -ladvapi32 -luser32
+          if ($LASTEXITCODE -ne 0) { throw 'PATH helper compilation failed' }
+      - name: Test the compiled shell before packaging
+        shell: pwsh
+        run: |
+          $cclsh = 'build/windows/stage/bin/cclsh.exe'
+          & $cclsh --version
+          if ($LASTEXITCODE -ne 0) { throw 'cclsh --version failed' }
+          $answer = & $cclsh -c '(+ 40 2)'
+          if ($LASTEXITCODE -ne 0 -or "$answer".Trim() -ne '42') {
+            throw "cclsh -c returned '$answer' ($LASTEXITCODE)"
+          }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          makensis /V2 "/DCCLSH_VERSION=$version" windows/installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+          Set-Location build/windows
+          $name = "${version}-windows-amd64-Setup.exe"
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash
+          "$($hash.ToLower())  $name" | Out-File -Encoding ascii SHA256SUMS
+      - name: Install silently, run, uninstall
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $dest = "$env:RUNNER_TEMP\CCLSH install test"
+          $version = (Get-Content VERSION -Raw).Trim()
+          $setup = "$env:GITHUB_WORKSPACE\build\windows\${version}-windows-amd64-Setup.exe"
+          $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $install = Start-Process $setup -ArgumentList @('/S', "/D=$dest") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Setup exited with $($install.ExitCode)" }
+          try {
+            $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+            if (($userPath -split ';') -notcontains "$dest\bin") {
+              throw 'Setup did not add CCLSH to the user PATH'
+            }
+            # Run the installed command as a new Command Prompt would find it,
+            # from outside the repository.
+            $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot;$userPath"
+            Push-Location $env:RUNNER_TEMP
+            try {
+              $version = & cmd.exe /d /c cclsh --version 2>&1
+              if ($LASTEXITCODE -ne 0) { throw "Installed cclsh --version failed: $version" }
+              Write-Host $version
+              $answer = & cmd.exe /d /c cclsh -c "(+ 40 2)" 2>&1
+              if ("$answer".Trim() -ne '42') { throw "Installed cclsh answered '$answer'" }
+            } finally { Pop-Location }
+          } finally {
+            $uninstall = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with $($uninstall.ExitCode)" }
+          }
+          $after = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ("$after" -cne "$before") { throw 'Uninstall did not restore the user PATH' }
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: CCLSH-Windows-x86_64
+          path: |
+            build/windows/*-windows-amd64-Setup.exe
+            build/windows/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload build logs after a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CCLSH-Windows-build-logs
+          path: |
+            build/*.log
+          retention-days: 30
