@@ -94,21 +94,45 @@ jobs:
       - name: Test the compiled shell before packaging
         shell: pwsh
         run: |
+          # Each failure becomes an annotation, which the run's summary
+          # page shows and the public GitHub API returns without a login.
+          $ErrorActionPreference = 'Continue'
           $cclsh = 'build/windows/stage/bin/cclsh.exe'
-          & $cclsh --version
-          if ($LASTEXITCODE -ne 0) { throw 'cclsh --version failed' }
-          $answer = & $cclsh -c '(+ 40 2)'
-          if ($LASTEXITCODE -ne 0 -or "$answer".Trim() -ne '42') {
-            throw "cclsh -c returned '$answer' ($LASTEXITCODE)"
+          $failed = 0
+          function Probe($title, $expected, $status, [string[]]$arguments) {
+            $text = (& $cclsh @arguments 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+            Write-Host "$title -> exit $code"; Write-Host $text
+            $ok = ($code -eq $status) -and
+                  (($null -eq $expected) -or ($text.Trim() -eq $expected))
+            if (-not $ok) {
+              $message = "exit $code, expected $status`n$text"
+              $message = $message.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+              Write-Output "::error title=${title}::$message"
+              $script:failed++
+            }
           }
+          Probe 'cclsh --version' $null 0 @('--version')
+          Probe 'cclsh -c (+ 40 2)' '42' 0 @('-c', '(+ 40 2)')
+          Probe 'cclsh -c echo' 'cclsh-echo' 0 @('-c', 'echo cclsh-echo')
           # An external program, found through PATH and PATHEXT.
-          $echo = & $cclsh -c 'cmd /d /c echo cclsh-runs-programs'
-          if ($LASTEXITCODE -ne 0 -or "$echo".Trim() -ne 'cclsh-runs-programs') {
-            throw "cclsh did not run cmd: '$echo' ($LASTEXITCODE)"
-          }
+          Probe 'cclsh -c cmd echo' 'cclsh-runs-programs' 0 `
+            @('-c', 'cmd /d /c echo cclsh-runs-programs')
           # The exit status of an external program.
-          & $cclsh -c 'cmd /d /c exit 7'
-          if ($LASTEXITCODE -ne 7) { throw "exit status was $LASTEXITCODE, not 7" }
+          Probe 'cclsh -c cmd exit 7' $null 7 @('-c', 'cmd /d /c exit 7')
+          if ($failed -gt 0) { throw "$failed shell tests failed" }
+      - name: Diagnose the shell after a failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $text = (& sbcl --dynamic-space-size 2048 --noinform --no-userinit `
+                     --no-sysinit --script scripts/windows-diagnose.lisp 2>&1 |
+                   Out-String)
+          Write-Host $text
+          $text | Out-File -Encoding utf8 build/windows-diagnose.log
+          $message = $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+          Write-Output "::error title=Windows diagnosis::$message"
       - name: Build the installer
         shell: pwsh
         run: |
