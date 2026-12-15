@@ -139,6 +139,18 @@ Notes on the new commands:
   act on the signal. It also aborts the job's `(:lisp ...)` stages. A
   process group target needs `kill -- -PGID` or `kill -TERM -PGID`. A
   lone `-9` is always taken as a signal.
+- The first version sent that SIGCONT directly. The PTY test then failed
+  now and then: `wait %1` right after `kill %1` still saw the stale stop
+  and returned 148 instead of 143, every time when both ran on one line.
+  `kill` now resumes through the same path as `bg`, which acknowledges
+  the resume. The PTY test runs kill and wait on one Lisp line, so a job
+  report printed between two prompts cannot retire the job first (then
+  `wait %1` rightly answers "no such job"); 60 runs in a row passed.
+- The same runs exposed a flaw in the PTY harness itself: it sometimes
+  reported "EOF did not exit" although the shell had exited (a zombie).
+  After the shell closed the terminal, `poll` reported the hangup at
+  once, so the 100 waiting rounds passed in microseconds. The harness
+  now sleeps when nothing can be read.
 - `wait` removes a finished job without printing a "Done" notice. Ctrl-C
   interrupts it and leaves the job running.
 - `type`, `source`, `.`, `history` and `umask` are registered command
@@ -338,3 +350,103 @@ than guessing that a foreground handoff means resuming has finished.
 - **Test:** `tests/pty-path.c` starts a real PTY child and checks exact
   inheritance for a PATH containing spaces, an empty PATH and an unset
   PATH. Editor lookup itself does not mutate PATH.
+
+## Duplicate apps after changing installation scope
+
+- **Seen:** a previous per-user installation and a new system-wide
+  installation both appeared in the launcher. Only the new system
+  copy contained the backdoor changes. The build-copy cleanup did not
+  address this pair.
+- **Cause:** installation always copied into its default destination,
+  without first checking for an existing app in the other standard
+  installation folder.
+- **Fix:** choose an existing installation before copying: prefer the
+  system app, then the invoking account's per-user app. A fresh install
+  uses the system folder. Under sudo, resolve the original account's
+  home instead of assuming root's home. Staging with DESTDIR keeps its
+  explicit packaging destination.
+- **Test:** `tests/macos-app-location.sh` repeats installs with a fresh
+  system location and with a pre-existing per-user app, asserting one
+  app after every cycle. It also checks system preference when both
+  copies predate the fix.
+
+An explicit APPSDIR selecting another installation folder is now
+refused while an installed app exists. This check runs before copying,
+so it prevents creation of a second app rather than cleaning one up
+afterward. DESTDIR packaging is excluded from that installed-app rule.
+
+The installer also handles duplicates created before this fix. After a
+successful system-app copy, it moves the older per-user app into
+`~/Applications/CCLSH-backups.noindex`, preserving its contents while
+removing it from launcher discovery. A regression checks preservation
+and repeated installation. Staged package installs skip this step.
+
+Version safety: location does not establish age. Compare numeric release
+versions before retiring a duplicate, in either folder. Equal or unknown
+versions are preserved; file timestamps are not used as proof of age.
+Tests cover a newer user copy, equal and missing versions, and numeric
+comparison of 1.100 against 1.22.
+
+Preserving two versions now prints an explicit WARNING, both app paths
+and the removal command. `make uninstall-app APPSDIR=...` unregisters
+and removes the selected app without touching the other installation.
+`make uninstall` also removes command-line files; `make clean` removes
+build files. Regression tests check the warning and staged app removal.
+
+## Finder PATH and a home startup file
+
+- **Seen:** Chezweb was present in zsh's PATH but absent from a CCLSH
+  app opened from Finder. Finder does not run zsh startup files.
+- **Fix:** support `~/.cclshrc`, preferring it over the legacy XDG
+  startup file. `(inherit-path-from-shell "/bin/zsh")` imports zsh's
+  login and interactive PATH; other variables remain unchanged.
+- **Tests:** `home-rc-precedence-and-safe-mode` covers fallback,
+  precedence, safe/plain command startup and recovery from rc errors.
+  `inherit-path-probe-and-editor-discovery` checks noisy startup,
+  spaces and Unicode in paths, Chezweb execution, configured startup,
+  and unchanged PATH after failed or incomplete probes.
+
+`make` now creates `.cclshrc` when missing, records the selected shell's
+PATH import, and carries over the old startup file's settings. Existing
+files are preserved. Root and staged builds skip this account setup.
+`configure-creates-home-rc-without-overwriting` checks creation, private
+permissions, imported settings and preservation on repeated setup.
+`bash-interactive-path-probe` checks `.bashrc` mode (`:login nil`).
+
+The PATH import also forwards the current tab's environment to its child
+shell. `path-import-preserves-tab-environment` checks that it does not
+substitute the server's environment or change another tab's PATH.
+
+## Window closes after PATH import
+
+- **Seen:** typing into a newly configured CCLSH window closed it.
+- **Cause:** the interactive zsh used to read PATH could take the
+  controlling terminal's foreground process group. CCLSH then received
+  input/output errors on input and exited after repeated failures.
+  Safe-mode GUI tests skipped the configuration that triggered it.
+- **Fix:** preserve and restore terminal ownership and attributes around
+  the PATH probe, including its error path.
+- **Tests:** run the real PTY suite with startup configuration enabled,
+  asserting terminal ownership before typing. Also run the Mac GUI
+  self-test in a disposable home with PATH import enabled.
+
+## PATH import from bash hung before the first prompt
+
+- **Seen:** with `(inherit-path-from-shell "/bin/bash")` in `.cclshrc`,
+  cclsh showed no prompt at all. The configured PTY test, run with bash
+  instead of zsh, timed out on its first `$`.
+- **Cause:** the PATH probe ran the interactive shell with a private
+  process group, in the background of the terminal. An interactive bash
+  tries to take the terminal, receives SIGTTOU, and stops; cclsh waited
+  for it forever. zsh happened to proceed, then kept the terminal, which
+  is the previous entry's bug.
+- **Fix:** run the probe as an ordinary foreground job, through
+  `pipeline-capture`, the job control that runs a typed command. The
+  shell may claim the terminal while it reads its startup files; the job
+  machinery gives the terminal back when it ends, and the previous fix
+  still restores ownership and attributes. Standard error is captured
+  with the output, and the probe's status no longer becomes the status
+  of the line that called it.
+- **Tests:** the configured PTY test now writes `.zshrc` and `.profile`
+  fixtures that add a folder to PATH, checks that the folder reached
+  cclsh, and runs with zsh and with bash (`make check` runs both).

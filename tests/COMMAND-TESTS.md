@@ -50,12 +50,19 @@ still apply. Linux graphical checks also require `xvfb` and `xauth`.
   "Push, swap, pop, -v, -c, empty stack, missing directory, Lisp calls")
  ("type" "Builtins, PATH programs, Lisp functions/macros, errors, help")
  ("source, ." "Persistent cd/export/definitions, argv, status, missing file")
+ ("snippet"
+  "cclsh package, no echoed values, closure kept and called, inherited
+   environment, errors, missing file")
  ("history" "Empty history, all entries, last N, invalid count")
  ("umask" "Show, set, child inheritance, invalid modes")
  ("tab, xtab, ntab, ptab"
   "Real graphical sessions, isolation, switch/close, reject outside app")
  ("zoxide-setup, z, zi" "Missing dependency, repeat setup, fixture queries")
- ("edit" "Chezweb/Emacs/Neovim priority, argv, status, installation advice"))
+ ("edit" "Chezweb/Emacs/Neovim priority, argv, status, installation advice")
+ ("backdoor, backdoor-replay"
+  "Folder creation and modes, settings file, entries and statuses,
+   comments skipped, (break) recorded, truncation, environment option,
+   malformed settings, replay match and mismatch, missing recording"))
 ```
 
 The builtin coverage gate discovers command objects in the shell and
@@ -98,3 +105,8 @@ unrelated failures.
 
 See [the bug-search report](reports/command-suite.md) for confirmed
 findings.
+
+Configured startup is tested as well as safe mode. The PTY regression
+imports zsh/bash's PATH, checks terminal foreground ownership, then
+exercises typing and job control. A separate Mac graphical test enables
+`.cclshrc` in a disposable home and checks input and tabs.

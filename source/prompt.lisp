@@ -64,7 +64,7 @@ accepted so this function obeys the custom renderer protocol."
     (format nil "~a ~a ~a "
             (ansi-colorize package ':magenta :bold t)
             (ansi-colorize shortened ':green :bold t)
-            (ansi-colorize "$" (if (zerop status) ':white ':red)))))
+            (ansi-colorize "$" (if (zerop status) ':bright-black ':red)))))
 
 (defun prompt--report-failure (control &rest arguments)
   "Report a custom prompt failure described by CONTROL and ARGUMENTS."

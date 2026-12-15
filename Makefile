@@ -4,7 +4,7 @@ SBCL_FLAGS ?= --dynamic-space-size 2048
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
 PREFIX ?= /usr/local
-APPSDIR ?= /Applications
+APPSDIR ?= $(if $(strip $(DESTDIR)),/Applications,$(shell sh scripts/macos-app-location))
 else
 PREFIX ?= $(HOME)/.local
 APPSDIR ?= $(HOME)/Applications
@@ -13,17 +13,33 @@ BINDIR ?= $(PREFIX)/bin
 LIBDIR = $(BINDIR)/../lib/cclsh
 DATADIR = $(BINDIR)/../share/cclsh
 DESTDIR ?=
+# Lean checks the theorems in Lean/. make records the folder of the
+# lean program (from PATH, else ~/.elan/bin) and cclsh adds it to PATH.
+LEAN_DIR := $(shell p=$$(command -v lean 2>/dev/null) || p="$$HOME/.elan/bin/lean"; test -x "$$p" && dirname "$$p")
 SOURCES := $(shell find source vendor scripts -type f \( -name '*.lisp' -o -name '*.asd' -o -name '*.c' -o -name '*.h' \)) cclsh.asd VERSION
 GUI_SOURCES := $(shell find terminal -type f)
-.PHONY: all build check sbcl-check install uninstall clean package-linux app check-app install-app
+.PHONY: all build check sbcl-check install uninstall uninstall-app clean package-linux app check-app install-app configure FORCE
 ifeq ($(UNAME_S),Darwin)
 all: build/apps.noindex/CCLSH.app.stamp
 else
 all: build/cclsh-terminal
 endif
-all: build/cclsh
+all: build/cclsh configure
+configure: build/cclsh
+	@if test -z "$(DESTDIR)" && test "$$(id -u)" != 0; then \
+	  build/cclsh --configure "$$SHELL"; \
+	fi
 build: all
-build/cclsh: $(SOURCES) build/libcolorlisp-tree-sitter.so
+build/lean-dir: FORCE
+	@mkdir -p build
+	@printf '%s\n' '$(LEAN_DIR)' > build/lean-dir.new
+	@if cmp -s build/lean-dir.new build/lean-dir; then rm -f build/lean-dir.new; else mv build/lean-dir.new build/lean-dir; fi
+	@test -n '$(LEAN_DIR)' || printf '%s\n' \
+	  'warning: Lean was not found, so the theorems in Lean/ cannot be checked.' \
+	  'cclsh works without it. Install Lean with elan (https://lean-lang.org/install),' \
+	  'then run make again: cclsh will put Lean in its PATH.'
+FORCE:
+build/cclsh: $(SOURCES) build/libcolorlisp-tree-sitter.so build/lean-dir
 	mkdir -p build
 	$(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script scripts/build-sbcl.lisp
 	mv build/cclsh.new build/cclsh
@@ -39,13 +55,17 @@ app: all
 check-app: all
 ifeq ($(UNAME_S),Darwin)
 	CCLSH_SAFE=1 sh scripts/check-macos-app build/apps.noindex/CCLSH.app
+	sh tests/macos-app-location.sh
+	sh tests/configured-macos-startup.sh build/apps.noindex/CCLSH.app
 else
 	CCLSH_SAFE=1 xvfb-run -a build/cclsh-terminal --self-test
 endif
 install-app: all
 ifeq ($(UNAME_S),Darwin)
+	sh scripts/macos-app-location --check "$(APPSDIR)" "$(DESTDIR)"
 	install -d "$(DESTDIR)$(APPSDIR)"
 	ditto build/apps.noindex/CCLSH.app "$(DESTDIR)$(APPSDIR)/CCLSH.app"
+	sh scripts/macos-app-location --reconcile "$(APPSDIR)" "$(DESTDIR)"
 else
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(BINDIR)/../share/applications" "$(DESTDIR)$(BINDIR)/../share/icons/hicolor/scalable/apps"
 	install -m 755 build/cclsh-terminal "$(DESTDIR)$(BINDIR)/cclsh-terminal"
@@ -64,6 +84,8 @@ build/pty-path: tests/pty-path.c terminal/pty.c terminal/pty.h
 check: all build/standalone-pty build/job-control-child build/pty-path check-app
 	sh tests/standalone.sh "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh"
+	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh" --configured-startup
+	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh" --configured-startup /bin/bash
 	build/pty-path
 	sh tests/desktop-installer.sh
 	CCLSH_SAFE=1 build/cclsh tests/lisp-completion.lisp
@@ -74,12 +96,14 @@ install: all install-app
 	install -m 755 build/cclsh "$(DESTDIR)$(BINDIR)/cclsh"
 	install -m 755 build/libcolorlisp-tree-sitter.so "$(DESTDIR)$(LIBDIR)/libcolorlisp-tree-sitter.so"
 	sh scripts/install-sbcl-licenses "$(DESTDIR)$(DATADIR)/licenses"
-uninstall:
+uninstall-app:
 ifeq ($(UNAME_S),Darwin)
+	sh scripts/macos-app-location --unregister "$(APPSDIR)" "$(DESTDIR)"
 	rm -rf "$(DESTDIR)$(APPSDIR)/CCLSH.app"
 else
 	rm -f "$(DESTDIR)$(BINDIR)/cclsh-terminal" "$(DESTDIR)$(BINDIR)/../share/applications/org.femtoemacs.cclsh.desktop" "$(DESTDIR)$(BINDIR)/../share/icons/hicolor/scalable/apps/org.femtoemacs.cclsh.svg"
 endif
+uninstall: uninstall-app
 	rm -rf "$(DESTDIR)$(DATADIR)/licenses"
 	rm -f "$(DESTDIR)$(BINDIR)/cclsh" "$(DESTDIR)$(LIBDIR)/libcolorlisp-tree-sitter.so"
 package-linux: check

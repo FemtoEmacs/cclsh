@@ -1,0 +1,90 @@
+#!/bin/sh
+# Reuse an existing installation and reject an explicit second location.
+set -eu
+mode=select
+requested=
+if test "${1:-}" = --check || test "${1:-}" = --reconcile || test "${1:-}" = --unregister; then
+    mode=${1#--}
+    requested=${2:?application destination required}
+    staging=${3:-}
+    test -z "$staging" || exit 0
+    shift 3
+fi
+if test "$mode" = unregister; then
+    registry=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    "$registry" -u "$requested/CCLSH.app" >/dev/null 2>&1 || :
+    exit 0
+fi
+system_apps=${1:-/Applications}
+user_home=${2:-}
+is_cclsh() {
+    test -f "$1/Contents/Info.plist" || return 1
+    identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null) || return 1
+    test "$identifier" = org.femtoemacs.cclsh
+}
+# Return success only when both release numbers are known and A is newer.
+newer() {
+    a=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null) || return 1
+    b=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$2/Contents/Info.plist" 2>/dev/null) || return 1
+    awk -v a="$a" -v b="$b" 'BEGIN {
+        if (a !~ /^[0-9]+(\.[0-9]+)*$/ || b !~ /^[0-9]+(\.[0-9]+)*$/) exit 1
+        n=split(a,x,"."); m=split(b,y,".")
+        for(i=1;i<=n || i<=m;i++) {
+            if(x[i]+0 > y[i]+0) exit 0
+            if(x[i]+0 < y[i]+0) exit 1
+        }
+        exit 1
+    }'
+}
+if test -z "$user_home"; then
+    if test "$(id -u)" = 0 && test -n "${SUDO_USER:-}" && test "$SUDO_USER" != root; then
+        entry=$(/usr/bin/dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory)
+        user_home=${entry#NFSHomeDirectory: }
+    else
+        user_home=${HOME:?HOME is required to locate the per-user application}
+    fi
+fi
+selected=$system_apps
+found=false
+if is_cclsh "$system_apps/CCLSH.app"; then
+    found=true
+    if is_cclsh "$user_home/Applications/CCLSH.app" && newer "$user_home/Applications/CCLSH.app" "$system_apps/CCLSH.app"; then
+        selected=$user_home/Applications
+    fi
+elif is_cclsh "$user_home/Applications/CCLSH.app"; then
+    selected=$user_home/Applications
+    found=true
+fi
+if test "$mode" = reconcile; then
+    # Archive only a demonstrably older release, irrespective of its location.
+    if test "$requested" = "$system_apps"; then
+        other=$user_home/Applications
+    else
+        other=$system_apps
+    fi
+    if is_cclsh "$requested/CCLSH.app" && is_cclsh "$other/CCLSH.app"; then
+        if newer "$requested/CCLSH.app" "$other/CCLSH.app"; then
+            old="$other/CCLSH.app"
+            archive="$other/CCLSH-backups.noindex"
+            mkdir -p "$archive"
+            backup=$(mktemp -d "$archive/previous.XXXXXX")
+            registry=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+            "$registry" -u "$old" >/dev/null 2>&1 || :
+            mv "$old" "$backup/CCLSH.app"
+            printf 'Preserved older CCLSH in %s\n' "$backup/CCLSH.app"
+        else
+printf 'WARNING: kept both CCLSH apps because the other copy is not a known older release.\n  %s\n  %s\nRemove the unwanted app with: make uninstall-app APPSDIR="/folder/containing/the/app" (use sudo for /Applications).\n' "$requested/CCLSH.app" "$other/CCLSH.app" >&2
+        fi
+    fi
+    exit 0
+fi
+if test "$mode" = select; then
+    printf '%s\n' "$selected"
+elif $found; then
+    selected=$(CDPATH= cd "$selected" && pwd -P)
+    if test -d "$requested"; then requested=$(CDPATH= cd "$requested" && pwd -P); fi
+    if test "${requested%/}" != "$selected"; then
+        printf 'CCLSH is already installed in %s. Run make install without APPSDIR to update it; uninstall that copy before choosing a different app location.\n' "$selected" >&2
+        exit 1
+    fi
+fi

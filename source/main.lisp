@@ -87,21 +87,135 @@
   (setf sb-ext:*default-external-format* :utf-8)
   (values))
 
+(defvar *lean-directory* nil
+  "The folder of the lean program that make found when it built cclsh,
+   or NIL. Lean checks the theorems in Lean/ that show cclsh is
+   correct, so cclsh puts this folder in PATH.")
+
+(defun environment--path-directories (path)
+  "The directories of the PATH string PATH, without trailing slashes."
+  (loop for start = 0 then (1+ end)
+        for end = (position #\: path :start start)
+        collect (string-right-trim "/" (subseq path start end))
+        while end))
+
+(defun environment-add-lean ()
+  "Append *LEAN-DIRECTORY* to PATH when it exists and is not there
+   yet. Appending keeps every folder the user chose ahead of it."
+  (let ((directory *lean-directory*)
+        (path      (getenv "PATH")))
+    (when (and directory
+               (plusp (length directory))
+               (ignore-errors (uiop:directory-exists-p directory))
+               (not (and path
+                         (member (string-right-trim "/" directory)
+                                 (environment--path-directories path)
+                                 :test #'string=))))
+      (setenv "PATH" (if (and path (plusp (length path)))
+                         (concatenate 'string path ":" directory)
+                         directory))))
+  (values))
+
 (defun environment-setup ()
   "Prepare process environment variables for the shell and its children."
   (setenv "PWD" (directory-namestring-clean (current-directory)))
+  (environment-add-lean)
   (values))
 
 (defun startup-file ()
-  "Return the path of the user's startup file."
-  (concatenate 'string (config-directory) "startup.lisp"))
+  "Prefer ~/.cclshrc; fall back to the previous XDG startup.lisp file."
+  (let ((rc (merge-pathnames ".cclshrc" (user-homedir-pathname))))
+    (if (probe-file rc)
+        (namestring rc)
+        (concatenate 'string (config-directory) "startup.lisp"))))
+
+(defun inherit-path-from-shell (shell &key (login t))
+  "Import another shell's PATH without giving away this terminal.
+With LOGIN NIL read interactive settings, such as bash's .bashrc."
+  (let* ((tty (terminal-tty-p))
+         (attributes (and tty (terminal-attributes)))
+         (foreground (and tty (terminal-current-foreground))))
+    (unwind-protect
+         (startup--read-shell-path shell login)
+      ;; An interactive child may use /dev/tty even with redirected streams.
+      ;; Reclaim the previous foreground group before reading the next key.
+      (when foreground
+        (terminal-foreground-checked foreground :operation "restore after PATH import"))
+      (terminal-attributes-apply attributes))))
+
+(defun startup--read-shell-path (shell login)
+  "Read a framed PATH response using this tab's current environment.
+The shell runs as an ordinary foreground job, through the same job
+control as a typed command: an interactive zsh or bash may claim the
+terminal while it reads its startup files, and the job machinery gives
+the terminal back to CCLSH when it ends. Run with a private process
+group instead, such a shell is stopped by SIGTTOU or SIGTTIN and never
+answers, and CCLSH hangs before its first prompt."
+  (when (shell--path-references-executable-p shell (shell--invocation-path))
+    (error "Choose zsh or bash as the PATH source, rather than CCLSH itself."))
+  (multiple-value-bind (text status)
+      ;; The import is not a command of the user's: keep its status out
+      ;; of *LAST-STATUS* and out of the status of the calling Lisp line.
+      (let ((*last-status* *last-status*)
+            (*lisp-dispatch-status-cell* nil))
+        (pipeline-capture
+         (list (list (namestring shell)
+                     (if login "-lic" "-ic")
+                     "printf '\\000CCLSH-PATH\\000%s\\000' \"$PATH\"")
+               (list "merge-error"))))
+    (unless (eql status 0)
+      (error "Cannot import PATH from ~a (exit ~a): ~a" shell status text))
+    (let* ((marker (format nil "~cCCLSH-PATH~c" (code-char 0) (code-char 0)))
+           (begin (search marker text :from-end t))
+           (start (and begin (+ begin (length marker))))
+           (end (and start (position (code-char 0) text :start start))))
+      (unless end
+        (error "~a did not return PATH; check its startup files." shell))
+      (setenv "PATH" (subseq text start end)))))
+
+(defun configure-startup (preferred-shell)
+  "Create ~/.cclshrc once, preserving existing configuration.
+Record a PATH import rather than a snapshot that becomes stale."
+  (let* ((home (user-homedir-pathname))
+         (rc (merge-pathnames ".cclshrc" home))
+         (legacy (concatenate 'string (config-directory) "startup.lisp")))
+    (when (probe-file rc) (return-from configure-startup nil))
+    (let* ((shell
+             (or (and preferred-shell
+                      (member (pathname-name preferred-shell)
+                              '("zsh" "bash" "sh" "dash" "ksh") :test #'equal)
+                      (probe-file preferred-shell)
+                      preferred-shell)
+                 (and (probe-file (merge-pathnames ".zshrc" home))
+                      (find-if #'probe-file '("/bin/zsh" "/usr/bin/zsh")))
+                 (find-if #'probe-file '("/bin/bash" "/bin/zsh" "/bin/sh"))))
+           (bash-rc (and shell (string= (pathname-name shell) "bash")
+                         (probe-file (merge-pathnames ".bashrc" home))))
+           (old (when (probe-file legacy) (uiop:read-file-string legacy)))
+           (contents
+             (with-output-to-string (out)
+               (format out ";;; CCLSH configuration. Edit this file; make preserves it.~%")
+               (format out "(in-package #:cclsh-user)~%~%")
+               (when shell
+                 (format out ";;; Reuse this shell's PATH whenever CCLSH starts.~%")
+                 (format out "(inherit-path-from-shell ~s~a)~%"
+                         shell (if bash-rc " :login nil" "")))
+               (when old
+                 (format out "~%;;; Settings copied from the previous startup file.~%~a~%" old)))))
+      (with-open-file (out rc :direction :output :if-exists nil
+                             :if-does-not-exist :create :external-format :utf-8)
+        (when out
+          #+sbcl (sb-posix:chmod (namestring rc) #o600)
+          (write-string contents out)
+          (format t "Created ~a~@[ (PATH from ~a)~]~%" rc shell)
+          t)))))
 
 (defvar *startup-load-lock* (ccl:make-lock "shell startup loading")
   "Serialize startup files that may define shared Lisp functions.")
 
 (defun startup-load ()
-  "Load the user's startup.lisp when present. Errors are reported and
-   otherwise ignored so a broken startup file never bricks the shell."
+  "Load ~/.cclshrc, or the legacy startup.lisp when the rc file is absent.
+Errors are reported without preventing the shell from starting."
   (let ((file (startup-file)))
     (when (probe-file file)
       (handler-case
@@ -112,7 +226,7 @@
   (values))
 
 (defun shell-safe-mode-p ()
-  "True when CCLSH_SAFE is set, which skips startup.lisp and history."
+  "True when CCLSH_SAFE is set, which skips user startup files and history."
   (let ((value (getenv "CCLSH_SAFE")))
     (and value (plusp (length value)) t)))
 
@@ -297,6 +411,46 @@
 (command-register-name "source" 'shell-source)
 (command-register-name "." 'shell-source)
 
+(defun shell--snippet-stream (path)
+  "Open the snippet file at PATH, or report it and return NIL."
+  (handler-case (open path :direction :input :external-format ':utf-8)
+    (file-error ()
+      (format *error-output* "~a~%"
+              (ansi-colorize (format nil "snippet: cannot read ~a" path)
+                             ':red))
+      (force-output *error-output*)
+      nil)))
+
+(defcommand shell-snippet (file)
+  "Run the Lisp snippet FILE inside this shell. Its forms are read in
+   the CCLSH package, so cclsh's own functions need no prefix, and they
+   run in the shell's environment: folder, variables, jobs and
+   definitions. Values are not printed. The value of the last form is
+   kept in *SNIPPET*; when it is a function, such as a closure over the
+   snippet's examples, it is called with no arguments."
+  (let* ((path   (tilde-expand (princ-to-string file)))
+         (stream (shell--snippet-stream path)))
+    (if (null stream)
+        1
+        (unwind-protect
+             (let ((*package* (find-package '#:cclsh))
+                   (eof       (list nil))
+                   (value     nil))
+               (loop for form = (read stream nil eof)
+                     until (eq form eof)
+                     do (setf value (eval form)))
+               (setf *snippet* value)
+               (when (functionp value)
+                 (funcall value))
+               0)
+          (close stream)))))
+
+(command-register-name "snippet" 'shell-snippet)
+
+(defun snippet (file)
+  "Run the Lisp snippet FILE inside this shell; see the snippet command."
+  (shell-snippet file))
+
 (defun shell--run-script (path arguments)
   "Run the file at PATH as a cclsh script and exit with the last
    status. Like -c, scripts load no user state; this is also the
@@ -330,7 +484,7 @@
 (defun shell--argument-plan (arguments)
   "Decode ARGUMENTS without performing an action.
    Return ACTION, OPERAND, CONFIGURED-P and SCRIPT-ARGUMENTS. ACTION is
-   :MAIN, :COMMAND, :MISSING-COMMAND, :MANUAL, :SCRIPT, :VERSION or :HELP.
+   :MAIN, :COMMAND, :MISSING-COMMAND, :MANUAL, :SCRIPT, :CONFIGURE, :VERSION or :HELP.
    For :MANUAL, OPERAND is the list of requested sections or commands.
    Lowercase c selects command mode anywhere in a single-dash group.
    Lowercase l or i in that group, or an earlier group, requests
@@ -343,7 +497,9 @@
         do (let* ((argument (pop remaining))
                   (options  (and options-p
                                  (shell--short-option-group argument))))
-             (cond ((and options-p (string= argument "--version"))
+             (cond ((and options-p (string= argument "--configure"))
+                    (return (values ':configure (pop remaining) nil nil)))
+                   ((and options-p (string= argument "--version"))
                     (return (values ':version nil configured-p nil)))
                    ((and options-p (string= argument "--help"))
                     (return (values ':help nil configured-p nil)))
@@ -380,6 +536,9 @@
   (multiple-value-bind (action operand configured-p script-arguments)
       (shell--argument-plan arguments)
     (ecase action
+      (:configure
+       (configure-startup operand)
+       (shell-quit 0))
       (:main
        (values))
       (:command
@@ -410,10 +569,10 @@
       (:help
        (format t "usage: cclsh [-il] [-c command] [--] ~
                   [script [argument...]] ~
-                  [--version] [--help]~%~
+                  [--version] [--help] [--configure [shell]]~%~
                   cclsh help [section-or-command...]~%~
                   short flags may be combined; -l/-i with -c load ~
-                  startup.lisp~%~
+                  ~~/.cclshrc~%~
                   use -- help to run a script named help~%")
        (shell-quit 0)))))
 

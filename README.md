@@ -4,7 +4,7 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
 macOS Apple Silicon/Intel source builds. The current version is
-**sbcl-sh-1.21**.
+**sbcl-sh-1.22**.
 
 ## Open CCLSH as an application
 
@@ -39,8 +39,8 @@ launches it for you.
 Download the build for your Mac, unzip it, and move **CCLSH.app** into
 your Applications folder:
 
-- [CCLSH sbcl-sh-1.21 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-macos-arm64.zip)
-- [CCLSH sbcl-sh-1.21 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-macos-amd64.zip)
+- [CCLSH sbcl-sh-1.22 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-macos-arm64.zip)
+- [CCLSH sbcl-sh-1.22 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-macos-amd64.zip)
 
 The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
 requires macOS 15 or newer. Source builds use the OS requirements of
@@ -95,11 +95,50 @@ line. Ctrl-C interrupts a running command.
 
 ### Configuration file and prompt
 
-Edit or create `~/.config/cclsh/startup.lisp` with your usual text
-editor. If `XDG_CONFIG_HOME` is set, the file is instead
-`$XDG_CONFIG_HOME/cclsh/startup.lisp`. The file contains Lisp forms and
-is loaded when an interactive shell starts. It does not require
-recompiling the shell.
+`make` creates `~/.cclshrc` in your home folder if it is missing. It
+selects zsh or bash and adds a PATH import. Existing `.cclshrc` files
+are left unchanged; settings from the old startup file are copied into
+newly created files. `sudo make install` and staged packaging do not
+create a root configuration. You can also run `make configure`, or
+`cclsh --configure /bin/zsh` with an installed shell.
+
+Edit `~/.cclshrc` with your text editor. It contains Lisp forms
+and loads when an interactive shell starts, or with `cclsh -lc`.
+Changing it does not require recompiling CCLSH.
+
+If `.cclshrc` is absent, CCLSH uses the previous configuration file,
+`~/.config/cclsh/startup.lisp` (or
+`$XDG_CONFIG_HOME/cclsh/startup.lisp`). If both exist, `.cclshrc` takes
+precedence. You can explicitly load the old file from the new one when
+migrating existing settings.
+
+To reuse the PATH configured by zsh, put this in `~/.cclshrc`:
+
+```lisp
+(in-package #:cclsh-user)
+(inherit-path-from-shell "/bin/zsh")
+```
+
+This starts zsh with its login and interactive settings, including
+`.zprofile` and `.zshrc`, and copies its resulting PATH. It works when
+CCLSH opens from Finder. For bash's `.bashrc`, use
+`(inherit-path-from-shell "/bin/bash" :login nil)`. Without `:login nil`,
+bash reads its login profile instead. `make` selects the interactive
+form when `.bashrc` exists.
+Startup messages are not mistaken for PATH. Other shell variables,
+aliases and functions are not imported.
+
+To add Chezweb directly instead, use its executable directory:
+
+```lisp
+(setenv "PATH"
+        (concatenate 'string (getenv "HOME") "/mysand/chezmoi:"
+                     (or (getenv "PATH") "")))
+```
+
+Use the directory where you built or installed Chezweb. The example
+uses `~/mysand/chezmoi`. Restart CCLSH after editing the file, then type
+`type chezweb` to check which executable it finds.
 
 For a short prompt showing just the current package, put this in the
 file:
@@ -123,10 +162,10 @@ Restart cclsh to apply your changes. Alternatively, reload the file from
 the running shell:
 
 ```lisp
-(load "~/.config/cclsh/startup.lisp")
+(load "~/.cclshrc")
 ```
 
-Use the actual configuration path here if you changed `XDG_CONFIG_HOME`.
+If you use the legacy startup file, reload that path instead.
 `CCLSH_SAFE=1 cclsh` starts without loading this file, useful if a
 configuration mistake prevents normal startup.
 
@@ -136,7 +175,7 @@ The **prompt** is the text before your input; the **cursor** is the
 block or bar marking where you type. CCLSH starts with a block cursor.
 Configure its shape and blinking in your startup file, as shown below.
 
-You can also request a cursor shape from `startup.lisp`. For a steady
+You can also request a cursor shape from `~/.cclshrc`. For a steady
 block, add:
 
 ```lisp
@@ -162,21 +201,21 @@ sequence. Cursor color follows the application's theme. Another program
 can change the cursor shape afterward; reload the configuration to
 request it again.
 
-## Linux installers — version sbcl-sh-1.21
+## Linux installers — version sbcl-sh-1.22
 
 No Lisp installation or compiler is needed. Choose the package for your
 CPU:
 
 ```lisp
 ((cpu debian/ubuntu-installer portable-installer)
- ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.21 — AMD64 .deb" "cclsh sbcl-sh-1.21 — AMD64 .tar.gz")
- ("ARM64 (aarch64)" "cclsh sbcl-sh-1.21 — ARM64 .deb" "cclsh sbcl-sh-1.21 — ARM64 .tar.gz"))
+ ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.22 — AMD64 .deb" "cclsh sbcl-sh-1.22 — AMD64 .tar.gz")
+ ("ARM64 (aarch64)" "cclsh sbcl-sh-1.22 — ARM64 .deb" "cclsh sbcl-sh-1.22 — ARM64 .tar.gz"))
 ```
 
-- [cclsh sbcl-sh-1.21 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-amd64.deb)
-- [cclsh sbcl-sh-1.21 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-amd64.tar.gz)
-- [cclsh sbcl-sh-1.21 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-arm64.deb)
-- [cclsh sbcl-sh-1.21 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.21/sbcl-sh-1.21-linux-arm64.tar.gz)
+- [cclsh sbcl-sh-1.22 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-linux-amd64.deb)
+- [cclsh sbcl-sh-1.22 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-linux-amd64.tar.gz)
+- [cclsh sbcl-sh-1.22 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-linux-arm64.deb)
+- [cclsh sbcl-sh-1.22 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-linux-arm64.tar.gz)
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your
 CPU. The `.deb` records its required system-library versions; older
@@ -187,7 +226,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in
 your download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./sbcl-sh-1.21-linux-amd64.deb
+sudo apt install ./sbcl-sh-1.22-linux-amd64.deb
 ```
 
 Then open **CCLSH** from your applications menu.
@@ -207,7 +246,7 @@ requires GTK 3 and VTE 2.91 system libraries; the `.deb` installs these
 automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
-[version sbcl-sh-1.21 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.21).
+[version sbcl-sh-1.22 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.22).
 
 ## Build on macOS
 
@@ -234,7 +273,13 @@ building on.
 `make check` runs the complete command, terminal and graphical
 regression suite. Run it after every change.
 
-`sudo make install` installs for all accounts:
+`sudo make install` updates an existing CCLSH application first. It
+reuses `/Applications/CCLSH.app` when present, otherwise it reuses
+`~/Applications/CCLSH.app` for the account that invoked sudo. Only a
+fresh installation creates the app in `/Applications`. This prevents
+repeated install cycles from creating a second launcher application.
+
+For a fresh system installation, the installed files are:
 
 - `/Applications/CCLSH.app`
 - `/usr/local/bin/cclsh`
@@ -253,16 +298,38 @@ the source checkout or an installed Lisp compiler. An Apple Silicon
 build is ARM64; an Intel build is x86-64. The workflow builds and tests
 each separately.
 
-For an installation limited to your own account, use:
+Before a first installation, you can choose an installation limited
+to your own account:
 
 ```sh
 make install PREFIX="$HOME/.local" APPSDIR="$HOME/Applications"
 ```
 
-For packaging, both `PREFIX` and `DESTDIR` can be overridden.
+Once installed, repeat `make install` without APPSDIR to update that
+same app. An explicit APPSDIR pointing elsewhere is refused while an
+existing installation is present. Uninstall first to change locations.
+
+For packaging, both `PREFIX` and `DESTDIR` can be overridden. DESTDIR
+is treated as staging, so it does not change the installed app.
 
 The executable finds its library beside itself (the build layout), or in
 `../lib/cclsh` relative to its actual executable (the installed layout).
+If installation keeps two apps because their versions are equal or
+unknown, it prints a warning with both paths. Remove the unwanted app
+by selecting its folder:
+
+```sh
+sudo make uninstall-app APPSDIR=/Applications
+# Or remove only the per-user app:
+make uninstall-app APPSDIR="$HOME/Applications"
+```
+
+These commands remove only the selected app and unregister its launcher
+entry. They do not remove the other app, backup copies or your settings.
+Use `sudo make uninstall` to remove the default installation, including
+the command-line files. Use the same PREFIX as at installation if you
+changed it. `make clean` only removes build files.
+
 `make uninstall` removes the files installed under the selected prefix.
 `make clean` removes generated build files. `SBCL`, `SBCL_FLAGS` and
 `CC` may be set when building.
@@ -283,7 +350,7 @@ A line beginning with `(` evaluates Common Lisp. Existing upstream cclsh
 syntax is preserved: pipelines currently use `(pipe ...)`, not the POSIX
 `|` operator.
 
-User configuration lives in `~/.config/cclsh/startup.lisp`.
+User configuration lives in `~/.cclshrc`, with the old startup file as a fallback.
 `CCLSH_SAFE=1 cclsh` skips personal startup/history files.
 
 ## Build on Linux
@@ -436,7 +503,7 @@ If none is installed, it recommends [installing Chezweb](https://github.com/Femt
 Spaces and Unicode in filenames are passed directly to the editor. The
 editor's exit status is returned to the shell.
 
-The current release is **sbcl-sh-1.21**. The command remains `cclsh`.
+The current release is **sbcl-sh-1.22**. The command remains `cclsh`.
 
 ### How `edit` finds installed editors
 
@@ -454,10 +521,21 @@ separate from CCLSH configuration.
 
 ### Shared PATH for editors and other programs
 
-CCLSH inherits PATH from the process or login session that starts it.
-The Mac app passes that PATH unchanged to its shell. It does not add
-private PATH entries. Linux does the same. Commands launched by CCLSH
-inherit the resulting environment.
+PATH is the list of directories searched for executable commands.
+CCLSH inherits this environment variable from the process that starts
+it and passes it unchanged to its terminal shell. It does not create
+an application-specific PATH. To import another shell's configured PATH,
+request it with `inherit-path-from-shell` in `~/.cclshrc`, as shown above.
+Commands launched by CCLSH inherit its current exported environment.
+
+Lean is the one exception. Lean checks the theorems in `Lean/` that
+show cclsh is correct, so `make` looks for the `lean` program, first in
+PATH and then in `~/.elan/bin`, where Lean's installer puts it, and
+records its folder. When cclsh starts, it appends that folder to PATH,
+after every folder you chose, so `lean --run` works in cclsh even when
+`.zshrc` does not mention Lean. When `make` does not find Lean, it
+prints a warning; install Lean with elan (https://lean-lang.org/install)
+and run `make` again.
 
 `.zshrc` and `.bashrc` configure their respective shells. An exported
 PATH in a terminal is inherited by programs started from that terminal.
@@ -478,8 +556,9 @@ export PATH="/Applications/Emacs.app/Contents/MacOS:$PATH"
 ```
 
 Use directories containing the actual executables. No link is needed.
-These settings belong to the shared shell environment, not to
-`~/.config/cclsh/startup.lisp`.
+With `(inherit-path-from-shell "/bin/zsh")` in `~/.cclshrc`, CCLSH reads
+the resulting PATH on each startup. Your zsh configuration remains the
+place where you maintain that shared list.
 
 #### macOS apps started from Finder
 
@@ -517,9 +596,32 @@ account uses its own shell configuration; no username is embedded in the
 agent. Users of bash can replace `/bin/zsh` with `/bin/bash` and
 configure bash's login file to load `~/.bashrc`.
 
-On Linux, configure the desktop's login/session environment and log out
-and back in. A CCLSH started from a terminal immediately inherits that
-terminal's exported PATH.
+#### Linux: terminal and application-menu launches
+
+When you start CCLSH from a terminal, it inherits that terminal shell's
+exported PATH. For example, after setting PATH in bash or zsh:
+
+```sh
+export PATH="/full/path/to/chezweb-directory:$PATH"
+cclsh
+```
+
+When you open CCLSH from the application menu, it inherits PATH from
+the desktop login session. Changing PATH inside an existing terminal
+changes that terminal and its future children; it does not change the
+application menu's environment.
+
+To make editor directories available to application-menu launches,
+configure the desktop's login environment, then log out and back in.
+Many Linux setups read `~/.profile`; the appropriate file depends on
+the desktop and login manager. For a setup that reads `~/.profile`,
+add the same `export PATH=...` line there. Do not assume that changes
+to `.bashrc` or `.zshrc` alone reach desktop applications.
+
+Existing CCLSH windows keep the environment they inherited. Reopen
+CCLSH after updating the login session. Each account inherits its own
+session environment, so no username or personal editor path needs to
+be built into CCLSH.
 
 To inspect PATH in CCLSH, type `(getenv "PATH")`. `type chezweb` and
 `type emacs` show which executables PATH finds. `edit` retains its

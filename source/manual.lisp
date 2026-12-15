@@ -313,7 +313,7 @@ case; any uppercase letter makes the search case-sensitive. Down or C-n walks
 newer matches and then restores the exact draft and cursor.
 
 The built-in prompt shows username@hostname (PACKAGE) directory $. Set
-*prompt-function* in startup.lisp to a function designator for another prompt.
+*prompt-function* in ~/.cclshrc to a function designator for another prompt.
 It receives :status, :duration-milliseconds, :columns and :job-count keyword
 arguments. A string is used verbatim; NIL selects prompt-default. Errors and
 other values are reported and safely fall back. Use &allow-other-keys in custom
@@ -321,7 +321,7 @@ functions so future context additions remain compatible.
 
 Interactive terminals receive OSC 133 semantic prompt markers for prompt start,
 input start, execution start and command completion with the exit status. Set
-*semantic-prompt-markers-enabled* to NIL in startup.lisp to disable them.
+*semantic-prompt-markers-enabled* to NIL in ~/.cclshrc to disable them.
 
   Left/Right C-b/C-f   move/accept   Ctrl-arrows move by word segment
   Up/Down C-p/C-n      history match C-w/C-h     kill word
@@ -331,7 +331,7 @@ input start, execution start and command completion with the exit status. Set
   Alt/Ctrl-Enter       insert a newline without submitting
   Shift-Enter          same with CSI-u or modifyOtherKeys support
 
-Clinedi key bindings are programmable from startup.lisp through
+Clinedi key bindings are programmable from ~/.cclshrc through
 *line-editor-keymap*. Events and built-in commands use semantic keywords:
 
   (clinedi:keymap-bind *line-editor-keymap* :word-right :right)
@@ -366,6 +366,37 @@ current input is offered separately as a dim suggestion; Right or C-f accepts
 it. Writes keep the cclsh
 configuration directory mode at 0700 and the history file at 0600.")
 
+    ("backdoor" "recording a session to hunt bugs"
+     "(backdoor) turns a recording of this shell session on; (backdoor)
+again turns it off. (backdoor :on) and (backdoor :off) are explicit, and
+backdoor alone works as a command too. Every shell starts with it off.
+
+While it is on, each line you run is written to
+~/.cclsh/recordings/DATE-TIME-PID.sexp as one s-expression:
+
+  (:ENTRY 2 :TIME \"2026-12-14T10:02:03\" :CWD \"/Users/me\" :KIND :LISP
+   :INPUT \"(+ 1 2)\" :STATUS 0 :MS 0 :OUTPUT \"3
+\" :ERRORS \"\" :JOBS NIL)
+
+The first entry describes the shell (version, Lisp, system, directory)
+and the last one closes the file. Lisp output, cclsh messages and errors
+are kept; external programs write straight to the terminal and are not
+copied. Each entry is written at once, so a crash loses nothing.
+
+~/.cclsh, its recordings folder (both mode 0700) and the settings file
+~/.cclsh/backdoor.lisp are created the first time:
+
+  (:max-output 65536 :record-environment nil)
+
+:max-output limits the characters kept per line; :record-environment t
+also stores the environment in the first entry.
+
+  cclsh -c '(backdoor-replay \"~/.cclsh/recordings/FILE.sexp\")'
+
+runs a recording again from its directory and prints one s-expression
+per line saying whether its status, output and errors match, then
+(:replayed N :matched M :differed K). Its status is 0 when all match.")
+
     ("environment" "environment variables, the lispy way"
      "From the command line:
 
@@ -392,7 +423,7 @@ and for external commands launched through cclsh, including after
 calls made elsewhere bypass the refresh performed at those boundaries.")
 
     ("startup" "configuration and safe mode"
-     "~/.config/cclsh/startup.lisp loads for interactive sessions and
+     "~/.cclshrc loads for interactive sessions and
 configured command strings in cclsh-user:
 
   (setenv 'editor \"vim\")
@@ -406,8 +437,18 @@ configured command strings in cclsh-user:
 The run wrapper above remains pipeline-safe: when la is a pipe or
 capture stage, its child inherits the stage's streams and job control.
 
+To reuse zsh's PATH, put this in ~/.cclshrc:
+  (inherit-path-from-shell \"/bin/zsh\")
+It reads zsh's login and interactive settings, including .zshrc, and
+copies PATH. For bash's .bashrc, add :login nil after \"/bin/bash\".
+Finder does not run zsh by itself, so this explicit import also works for Finder launches.
+make creates ~/.cclshrc once and adds the PATH import; existing files
+are kept. cclsh --configure /bin/zsh can create it without rebuilding.
+If ~/.cclshrc is absent, the old ~/.config/cclsh/startup.lisp (or the
+XDG_CONFIG_HOME equivalent) is used. When both exist, ~/.cclshrc wins.
+
 A broken startup file prints its error and the shell starts anyway.
-CCLSH_SAFE=1 skips startup.lisp and history entirely, the escape hatch
+CCLSH_SAFE=1 skips user startup files and history entirely, the escape hatch
 when user state misbehaves. The repository's examples/startup.lisp is
 a sanitized login-safe starting point.")
 
@@ -429,7 +470,7 @@ symbols for named hooks so redefinition retains identity. A hook cannot call
 cd again; reentrant changes are rejected to keep later hook state coherent.
 
 Install zoxide, and fzf for interactive selection, then call this once
-from startup.lisp:
+from ~/.cclshrc:
 
   (zoxide-setup)
 
@@ -516,7 +557,7 @@ an account. Each account then runs:
 README.org has the complete source and system installation sequence.")
 
     ("scripting" "one-shots, scripts and shebangs"
-     "Three non-interactive modes, all skipping startup.lisp and
+     "Three non-interactive modes, all skipping user startup files and
 history:
 
   cclsh -c 'echo one shot'        one command string
@@ -530,13 +571,13 @@ shell-oriented code. Command lines and shebangs can still make it
 cclsh-specific rather than portable Common Lisp source that load can read
 directly.
 
-Load startup.lisp, but not history, for a configured one-shot:
+Load ~/.cclshrc, but not history, for a configured one-shot:
 
   cclsh -lc 'z project'
   cclsh -ic 'echo $EDITOR'
 
 Short flags combine in any order: -lc, -cl and -ilc are equivalent,
-and -l -c works too. CCLSH_SAFE=1 suppresses startup.lisp even here.
+and -l -c works too. CCLSH_SAFE=1 suppresses user startup files even here.
 
 The same built-in manual is available without starting a shell:
 
@@ -551,9 +592,24 @@ script. In scripts and -c strings, Lisp code reading *standard-input*
 reads the shell's standard input, not the following script lines.
 
 source FILE (or . FILE) runs a script inside the current shell, so its
-cd, exports and definitions persist. type NAME tells whether NAME is a
-builtin, a program in PATH or a Lisp function. umask shows or sets the
-file creation mask; history lists the session's history.
+cd, exports and definitions persist.
+
+snippet FILE runs a Lisp snippet inside the shell: its forms are read
+in the cclsh package, so cclsh's own functions need no prefix, and
+values are not printed. The last form's value is kept in *snippet*;
+when it is a closure, it is called. Let Over Lambda style:
+
+  (let ((names (list \"notes.txt\" \"a b\")))
+    (lambda (&optional (names names))
+      (dolist (name names)
+        (format t \"~a~%\" (completion--escape name)))))
+
+  snippet tab.snippet.lisp          prints notes.txt and a\\ b
+  (funcall *snippet* '(\"x*y\"))        prints x\\*y
+
+type NAME tells whether NAME is a builtin, a program in PATH or a Lisp
+function. umask shows or sets the file creation mask; history lists
+the session's history.
 
 Lines whose first non-whitespace character is ; are comments in every
 mode. They may be indented and preserve the preceding exit status.
@@ -596,10 +652,9 @@ clean-home launch as that account; the probe does not bind the installation to
 that user. Reinstalling an attested release updates every account using the
 stable path.
 
-Each account keeps its own startup.lisp, history and writable Quicklisp state
+Each account keeps its own ~/.cclshrc, history and writable Quicklisp state
 under its home or XDG directories. Copy examples/startup.lisp to
-~/.config/cclsh/startup.lisp, keep the directory mode 0700 and the file mode
-0600, then verify and switch that account:
+~/.cclshrc, keep the file mode 0600, then verify and switch that account:
 
   /usr/local/bin/cclsh --version
   env CCLSH_SAFE=1 /usr/local/bin/cclsh -c 'exit 0'
@@ -607,7 +662,7 @@ under its home or XDG directories. Copy examples/startup.lisp to
   chsh -s /usr/local/bin/cclsh
 
 Plain -c skips all user state for remote safety. -lc, -cl, -ic and
--l -c load startup.lisp before running their command, so $SHELL -lc
+-l -c load ~/.cclshrc before running their command, so $SHELL -lc
 sees the configured login environment. Other flags are ignored so odd
 login invocations cannot lock you out. system-shell-build attests the required
 CCL patches and exact kernel/image hashes. install-system-shell rejects an

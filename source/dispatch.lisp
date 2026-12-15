@@ -229,17 +229,20 @@ Reject a background change like any other builtin command."
                *jobs-exit-warned*
                (shiftf *jobs-exit-warned* nil))))
     (setf *last-status*
-          (dispatch--with-debugger-trap
+          (backdoor--call
+           line
            (lambda ()
-          (cond ((or (zerop (length trimmed)) comment-p)
-                 *last-status*)
-                ((and (>= (length trimmed) 2)
-                      (string= "#!" trimmed :end2 2))
-                 *last-status*)
-                ((line-lisp-p trimmed)
-                 (dispatch-lisp line))
-                ((command-line-open-p line)
-                 (dispatch--report-red "cclsh: incomplete shell command")
-                 1)
-                (t
-                 (dispatch-command line))))))))
+             (dispatch--with-debugger-trap
+              (lambda ()
+                (cond ((or (zerop (length trimmed)) comment-p)
+                       *last-status*)
+                      ((and (>= (length trimmed) 2)
+                            (string= "#!" trimmed :end2 2))
+                       *last-status*)
+                      ((line-lisp-p trimmed)
+                       (dispatch-lisp line))
+                      ((command-line-open-p line)
+                       (dispatch--report-red "cclsh: incomplete shell command")
+                       1)
+                      (t
+                       (dispatch-command line))))))))))

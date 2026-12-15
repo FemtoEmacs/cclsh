@@ -22,3 +22,7 @@
 *.fasl
 
 /dist/
+
+# Local working backups are not release sources.
+bkp/
+/Lean/historical-bkp/

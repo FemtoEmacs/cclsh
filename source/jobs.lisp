@@ -1018,7 +1018,11 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
                         (member signal (list (job--signal-number "TERM")
                                              (job--signal-number "HUP")
                                              (job--signal-number "INT"))))
-               (job--signal-group job +sigcont+ :missing-ok t)))
+               ;; Continue through the same path as bg, which acknowledges
+               ;; the resume, so a following wait sees a running job
+               ;; instead of the stale stop.
+               (handler-case (job--continue-processes job)
+                 (job-control-error () nil))))
            (cond ((member signal (list (job--signal-number "TERM")
                                        (job--signal-number "KILL")
                                        (job--signal-number "HUP")

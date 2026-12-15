@@ -23,6 +23,12 @@
   (dolist (layer (colorlisp::language--layers language))
     (colorlisp::colorlisp--query-source (second layer))))
 (setf *cclsh-version* (string-trim '(#\Space #\Tab #\Newline #\Return) (uiop:read-file-string (merge-pathnames "VERSION" cl-user::*cclsh-root*))))
+(setf *lean-directory*
+      (let ((text (ignore-errors
+                   (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                (uiop:read-file-string
+                                 (merge-pathnames "build/lean-dir" cl-user::*cclsh-root*))))))
+        (and text (plusp (length text)) (string-right-trim "/" text))))
 (setf *default-pathname-defaults* #P"./")
 (ensure-directories-exist (merge-pathnames "build/cclsh.new" cl-user::*cclsh-root*))
 (sb-ext:save-lisp-and-die

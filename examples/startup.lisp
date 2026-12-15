@@ -1,11 +1,14 @@
 ;;;; Example cclsh startup file
 ;;;
-;;; Copy this to ~/.config/cclsh/startup.lisp and customize it. cclsh does
+;;; Copy this to ~/.cclshrc and customize it. CCLSH does
 ;;; not source /etc/profile or another shell's startup files, so establish
 ;;; the environment needed by login sessions here. This example contains no
 ;;; host-specific paths, private services or credentials.
 
 (in-package #:cclsh-user)
+
+;;; Optional: reuse the PATH configured by zsh (including .zshrc).
+;;; (inherit-path-from-shell "/bin/zsh")
 
 (defun startup--set-default (name value)
   "Set environment variable NAME to VALUE when it is empty or absent."

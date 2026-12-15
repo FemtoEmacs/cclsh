@@ -4,22 +4,22 @@
 (defvar *command-count* 0)
 (defvar *command-coverage* (make-hash-table :test #'equal))
 (defvar *command-root*)
-(defun command-environment ()
+(defun command-environment (&optional (safe t))
   (append (list (concatenate 'string "HOME=" *command-root*)
                 (concatenate 'string "XDG_CONFIG_HOME=" *command-root*)
-                "CCLSH_SAFE=1" "TERM=dumb" "TERM_PROGRAM=command-tests")
+                (if safe "CCLSH_SAFE=1" "CCLSH_SAFE=") "TERM=dumb" "TERM_PROGRAM=command-tests")
           (remove-if (lambda (entry)
                        (member (subseq entry 0 (position #\= entry))
                                '("HOME" "XDG_CONFIG_HOME" "CCLSH_SAFE" "TERM" "TERM_PROGRAM" "CCLSH_PACKAGE")
                                :test #'equal))
                      (sb-ext:posix-environ))))
-(defun shell-case (line &key (status 0) output contains error-contains (input "/dev/null"))
+(defun shell-case (line &key (status 0) output contains error-contains (input "/dev/null") (safe t))
   (let* ((id (incf *command-count*))
          (out (format nil "~aout-~d" *command-root* id))
          (err (format nil "~aerr-~d" *command-root* id))
          (process (sb-ext:run-program *command-binary* (if (listp line) line (list "-c" line))
                     :search nil :wait nil :input input :output out :error err
-                    :directory *command-root* :environment (command-environment)))
+                    :directory *command-root* :environment (command-environment safe)))
          (deadline (+ (get-internal-real-time) (* 15 internal-time-units-per-second))))
     (unwind-protect
          (progn
@@ -354,6 +354,96 @@
   (let ((text (shell-case "commands")))
     (dolist (word '("type " "source " ". " "history " "umask " "kill " "wait " "pushd " "popd " "dirs "))
       (test-cases:check (search word text) (format nil "commands misses ~a" word)))))
+(defun backdoor-recordings ()
+  (directory (concatenate 'string *command-root* ".cclsh/recordings/*.sexp")))
+(defun backdoor-entries (path)
+  (with-open-file (stream path)
+    (with-standard-io-syntax
+      (let ((*read-eval* nil))
+        (loop for entry = (read stream nil stream) until (eq entry stream) collect entry)))))
+(command-test backdoor-recording-and-replay ("backdoor" "backdoor-replay")
+  (uiop:delete-directory-tree (uiop:ensure-directory-pathname (concatenate 'string *command-root* ".cclsh/"))
+                              :validate t :if-does-not-exist :ignore)
+  (shell-case "backdoor sideways" :status 2 :error-contains "expected on or off")
+  (shell-case "backdoor off" :error-contains "already off")
+  (test-cases:check (null (probe-file (concatenate 'string *command-root* ".cclsh/"))) "off created the folder")
+  (shell-case (lines "(backdoor)" "echo hello" "(+ 40 2)" "; a comment is not recorded" "(error \"fixture boom\")"
+                     "/usr/bin/false" "(break)" "(backdoor)" "echo not recorded")
+              :output (lines "0" "hello" "42" "0" "not recorded") :error-contains "backdoor: off, 5 lines recorded")
+  (let* ((folder (concatenate 'string *command-root* ".cclsh/"))
+         (paths (backdoor-recordings))
+         (entries (and paths (backdoor-entries (first paths)))))
+    (test-cases:check-equal 1 (length paths))
+    (dolist (path (list folder (concatenate 'string folder "recordings/")))
+      (test-cases:check-equal #o700 (logand #o777 (sb-posix:stat-mode (sb-posix:stat path))) :description path))
+    (test-cases:check-equal #o600 (logand #o777 (sb-posix:stat-mode (sb-posix:stat (namestring (first paths))))))
+    (test-cases:check (probe-file (concatenate 'string folder "backdoor.lisp")) "no settings file")
+    (test-cases:check-equal :recording (first (first entries)))
+    (test-cases:check-equal nil (getf (first entries) :environment))
+    (test-cases:check-equal '("echo hello" "(+ 40 2)" "(error \"fixture boom\")" "/usr/bin/false" "(break)")
+                            (mapcar (lambda (entry) (getf entry :input)) (remove :entry entries :key #'first :test-not #'eq)))
+    (test-cases:check-equal '(0 0 1 1 1)
+                            (mapcar (lambda (entry) (getf entry :status)) (remove :entry entries :key #'first :test-not #'eq)))
+    (test-cases:check-equal (nl "42") (getf (third entries) :output))
+    (test-cases:check-equal (nl "cclsh: fixture boom") (getf (fourth entries) :errors))
+    (test-cases:check-equal '(:end) (list (first (car (last entries)))))
+    ;; Replaying an unchanged recording matches everywhere.
+    (shell-case (format nil "(backdoor-replay ~s)" (namestring (first paths)))
+                :contains "(:replayed 5 :matched 5 :differed 0)")
+    ;; A recorded status that no longer holds is reported, with status 1.
+    (let ((text (uiop:read-file-string (first paths))))
+      (with-open-file (stream (first paths) :direction :output :if-exists :supersede)
+        (write-string (uiop:frob-substrings text '(":STATUS 1 :MS") (lambda (match emit) (declare (ignore match)) (funcall emit ":STATUS 7 :MS"))) stream)))
+    (shell-case (format nil "(exit (backdoor-replay ~s))" (namestring (first paths)))
+                :status 1 :contains ":differed 3)"))
+  (shell-case "backdoor-replay no-such-recording.sexp" :status 1 :error-contains "cannot read")
+  ;; Malformed settings are reported and the defaults used; a recording still starts.
+  (with-open-file (stream (concatenate 'string *command-root* ".cclsh/backdoor.lisp") :direction :output :if-exists :supersede)
+    (write-string "(:max-output" stream))
+  (shell-case (lines "(backdoor)" "echo two" "(backdoor :off)") :error-contains "backdoor: ignoring")
+  (test-cases:check-equal 2 (length (backdoor-recordings)))
+  ;; :record-environment t stores the environment in the header.
+  (with-open-file (stream (concatenate 'string *command-root* ".cclsh/backdoor.lisp") :direction :output :if-exists :supersede)
+    (write-string "(:max-output 10 :record-environment t)" stream))
+  (shell-case (lines "(backdoor)" "(write-string (make-string 30 :initial-element #\\x))" "(backdoor)"))
+  (let* ((newest (first (sort (backdoor-recordings) #'string> :key #'namestring)))
+         (entries (backdoor-entries newest)))
+    (test-cases:check (getf (first entries) :environment) "environment missing")
+    (test-cases:check (search "...[truncated]" (getf (second entries) :output)) (getf (second entries) :output))))
+(command-test snippet-builtin ("shell-snippet")
+  (fixture-file "tab.snippet.lisp"
+                (lines ";;; a closure over its examples"
+                       "(defparameter *snippet-noise* 42)"
+                       "(let ((names (list \"notes.txt\" \"a b\")))"
+                       "  (lambda (&optional (names names))"
+                       "    (dolist (name names)"
+                       "      (format t \"~a~%\" (completion--escape name)))))"))
+  (fixture-file "value.snippet.lisp" (lines "(+ 40 2)"))
+  (fixture-file "error.snippet.lisp" (lines "(error \"snippet fixture boom\")"))
+  ;; Read in the cclsh package, values not printed, the closure called.
+  (shell-case "snippet tab.snippet.lisp" :output (lines "notes.txt" "a\\ b"))
+  ;; The closure stays in *snippet* and takes new examples.
+  (shell-case (lines "snippet tab.snippet.lisp" "(funcall *snippet* '(\"x*y\"))")
+              :output (lines "notes.txt" "a\\ b" "x\\*y" "NIL"))
+  ;; It runs in the shell's own environment.
+  (fixture-file "env.snippet.lisp" (lines "(write-line (getenv \"SNIPPET_FIXTURE\"))" "(values)"))
+  (shell-case (lines "export SNIPPET_FIXTURE=inherited" "snippet env.snippet.lisp")
+              :output (nl "inherited"))
+  (shell-case (lines "(snippet \"value.snippet.lisp\")" "*snippet*") :output (lines "0" "42"))
+  (shell-case "snippet error.snippet.lisp" :status 1 :error-contains "snippet fixture boom")
+  (shell-case (lines "snippet error.snippet.lisp" "echo still here") :output (nl "still here"))
+  (shell-case "snippet no-such-snippet.lisp" :status 1 :error-contains "cannot read")
+  (shell-case "help scripting" :contains "snippet FILE runs"))
+(command-test lean-folder-in-path ()
+  (let ((lean (namestring (ensure-directories-exist
+                           (concatenate 'string *command-root* "lean bin/")))))
+    ;; Appended once, after the user's own folders; a missing folder is ignored.
+    (shell-case (format nil "(progn (setf cclsh::*lean-directory* ~s) (setenv \"PATH\" \"/usr/bin:/bin\") (cclsh::environment-add-lean) (cclsh::environment-add-lean) (write-line (getenv \"PATH\")) (values))"
+                        (string-right-trim "/" lean))
+                :output (nl (concatenate 'string "/usr/bin:/bin:" (string-right-trim "/" lean))))
+    (shell-case (format nil "(progn (setf cclsh::*lean-directory* ~s) (setenv \"PATH\" \"/bin\") (cclsh::environment-add-lean) (write-line (getenv \"PATH\")) (values))"
+                        (concatenate 'string *command-root* "no-such-lean"))
+                :output (nl "/bin"))))
 ;; Must remain last: every currently registered builtin needs an explicit test.
 (test-cases:deftest builtin-coverage-gate
   (let ((seen nil))
@@ -363,3 +453,74 @@
           (pushnew name seen :test #'equal)
           (test-cases:check (gethash name *command-coverage*) (format nil "No command tests registered for ~a" name)))))
     (format t "Builtin coverage: ~{~a~^, ~}~%" (sort seen #'string<))))
+
+(command-test home-rc-precedence-and-safe-mode ()
+  (let ((legacy (fixture-file "cclsh/startup.lisp" "(setenv \"CCLSH_RC_TEST\" \"legacy\")"))
+        (rc nil))
+    (unwind-protect
+         (progn
+           (shell-case '("-lc" "(getenv \"CCLSH_RC_TEST\")")
+                       :safe nil :output (nl "\"legacy\""))
+           (setf rc (fixture-file ".cclshrc" "(setenv \"CCLSH_RC_TEST\" \"home rc\")"))
+           (shell-case '("-lc" "(getenv \"CCLSH_RC_TEST\")")
+                       :safe nil :output (nl "\"home rc\""))
+           (shell-case '("-lc" "(getenv \"CCLSH_RC_TEST\")") :output (nl "NIL"))
+           (shell-case '("-c" "(getenv \"CCLSH_RC_TEST\")") :safe nil :output (nl "NIL"))
+           (fixture-file ".cclshrc" "(error \"rc-fixture-error\")")
+           (shell-case '("-lc" "echo prompt-survives") :safe nil
+                       :output (nl "prompt-survives") :error-contains "rc-fixture-error"))
+      (when rc (delete-file rc))
+      (delete-file legacy))))
+
+(command-test inherit-path-probe-and-editor-discovery ()
+  (let* ((directory (concatenate 'string *command-root* "shared editors ação/"))
+         (path (concatenate 'string directory ":/usr/bin:/bin"))
+         (shell (fixture-file "shell with spaces"
+                  (format nil "#!/bin/sh~%test \"$1\" = -lic || exit 8~%printf 'startup noise\\n'~%PATH='~a'~%export PATH~%eval \"$2\"~%printf 'after noise\\n'~%" path) t)))
+    (fixture-file "shared editors ação/chezweb" (format nil "#!/bin/sh~%echo chezweb-path-ok~%") t)
+    (shell-case
+     (format nil "(progn (inherit-path-from-shell ~s) (assert (equal (getenv ~s) ~s)) (run ~s) (values))"
+             shell "PATH" path "chezweb") :output (nl "chezweb-path-ok"))
+    (let ((rc (fixture-file ".cclshrc" (format nil "(inherit-path-from-shell ~s)" shell))))
+      (unwind-protect
+           (shell-case '("-lc" "chezweb") :safe nil :output (nl "chezweb-path-ok"))
+        (delete-file rc)))
+    (let ((failed (fixture-file "failing-shell" (format nil "#!/bin/sh~%exit 9~%") t))
+          (missing (fixture-file "no-probe-shell" (format nil "#!/bin/sh~%echo no-probe~%") t)))
+      (dolist (probe (list failed missing))
+        (shell-case
+         (format nil "(let ((before (getenv ~s)) (failed nil)) (handler-case (inherit-path-from-shell ~s) (error () (setf failed t))) (assert failed) (assert (equal before (getenv ~s))) (values))"
+                 "PATH" probe "PATH") :output "")))))
+
+(command-test configure-creates-home-rc-without-overwriting ()
+  (let* ((shell (fixture-file "login shells/zsh"
+                  (format nil "#!/bin/sh~%eval \"$2\"~%") t))
+         (legacy (fixture-file "cclsh/startup.lisp" "(setenv \"CCLSH_OLD_RC\" \"preserved\")"))
+         (rc (concatenate 'string *command-root* ".cclshrc")))
+    (unwind-protect
+         (progn
+           (shell-case (list "--configure" shell) :contains "Created")
+           (let ((contents (uiop:read-file-string rc)))
+             (test-cases:check (search shell contents))
+             (test-cases:check (search "inherit-path-from-shell" contents))
+             (test-cases:check-equal #o600 (logand #o777 (sb-posix:stat-mode (sb-posix:stat rc))))
+             (shell-case '("-lc" "(getenv \"CCLSH_OLD_RC\")")
+                         :safe nil :output (nl "\"preserved\""))
+             (shell-case '("--configure" "/bin/bash") :output "")
+             (test-cases:check-equal contents (uiop:read-file-string rc))))
+      (when (probe-file rc) (delete-file rc))
+      (delete-file legacy))))
+
+(command-test bash-interactive-path-probe ()
+  (let ((shell (fixture-file "interactive-shell"
+                 (format nil "#!/bin/sh~%test \"$1\" = -ic || exit 8~%PATH='/interactive/path:/bin'~%export PATH~%eval \"$2\"~%") t)))
+    (shell-case (format nil "(progn (inherit-path-from-shell ~s :login nil) (assert (equal (getenv ~s) ~s)) (values))"
+                        shell "PATH" "/interactive/path:/bin") :output "")))
+
+(command-test path-import-preserves-tab-environment ()
+  (let ((shell (fixture-file "session-path-shell"
+                  (format nil "#!/bin/sh~%eval \"$2\"~%") t)))
+    (shell-case
+     (format nil "(let ((before (getenv ~s))) (let ((cclsh::*session-environment* (make-hash-table :test (quote equal)))) (setenv ~s ~s) (inherit-path-from-shell ~s) (assert (equal (getenv ~s) ~s))) (assert (equal (getenv ~s) before)) (values))"
+             "PATH" "PATH" "/session-only:/bin" shell "PATH" "/session-only:/bin" "PATH")
+     :output "")))

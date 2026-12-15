@@ -25,10 +25,19 @@ static char buffer[65536];
 static size_t used;
 static size_t consecutive_spaces;
 static char home[] = "/tmp/cclsh-pty-home.XXXXXX";
+static void cleanup_home(void) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/.cclshrc", home); unlink(path);
+    snprintf(path, sizeof(path), "%s/.zshrc", home); unlink(path);
+    snprintf(path, sizeof(path), "%s/.profile", home); unlink(path);
+    snprintf(path, sizeof(path), "%s/cclsh/history", home); unlink(path);
+    snprintf(path, sizeof(path), "%s/cclsh", home); rmdir(path);
+    rmdir(home);
+}
 static void fail(const char *what) {
     fprintf(stderr, "FAIL PTY: %s\n%.*s\n", what, (int)used, buffer);
     if (child > 0) { kill(child, SIGKILL); waitpid(child, NULL, 0); }
-    rmdir(home);
+    cleanup_home();
     exit(1);
 }
 static void send_text(const char *text) {
@@ -87,19 +96,48 @@ static void wait_for_foreground_job(void) {
 }
 int main(int argc, char **argv) {
     struct winsize size = {24, 100, 0, 0};
-    if (argc != 2) return 2;
+    /* --configured-startup [SHELL] imports PATH from SHELL, as a user's
+       ~/.cclshrc does; the default is zsh when present, else bash. */
+    int configured = argc >= 3 && !strcmp(argv[2], "--configured-startup");
+    if (argc != 2 && !(configured && argc <= 4)) return 2;
     if (!mkdtemp(home)) { perror("mkdtemp"); return 1; }
+    if (configured) {
+        char path[PATH_MAX];
+        const char *shell = argc == 4 ? argv[3]
+            : access("/bin/zsh", X_OK) == 0 ? "/bin/zsh" : "/bin/bash";
+        /* Startup files of an interactive login zsh and bash. */
+        const char *files[] = {".zshrc", ".profile"};
+        for (int i = 0; i < 2; i++) {
+            snprintf(path, sizeof(path), "%s/%s", home, files[i]);
+            FILE *file = fopen(path, "w");
+            if (!file) { perror("shell startup fixture"); return 1; }
+            fputs("export PATH=\"$HOME/cclsh-imported-bin:$PATH\"\n", file);
+            fclose(file);
+        }
+        snprintf(path, sizeof(path), "%s/.cclshrc", home);
+        FILE *rc = fopen(path, "w");
+        if (!rc) { perror("startup fixture"); return 1; }
+        fprintf(rc, "(cclsh:inherit-path-from-shell \"%s\")\n", shell);
+        fclose(rc);
+    }
     child = forkpty(&fd, NULL, NULL, &size);
     if (child < 0) { perror("forkpty"); return 1; }
     if (!child) {
         setenv("HOME", home, 1);
         setenv("XDG_CONFIG_HOME", home, 1);
         setenv("TERM", "xterm-256color", 1);
-        setenv("CCLSH_SAFE", "1", 1);
+        if (configured) unsetenv("CCLSH_SAFE"); else setenv("CCLSH_SAFE", "1", 1);
         execl(argv[1], argv[1], (char *)NULL);
         _exit(127);
     }
     expect_text("$");
+    if (tcgetpgrp(fd) != child) fail("startup changed the terminal foreground owner");
+    if (configured) {
+        /* The PATH set by the shell's startup files reached CCLSH. */
+        send_text("(format t \"~a~a~%\" \"PATH_\" (if (search \"cclsh-imported-bin\" (getenv \"PATH\")) \"IMPORTED\" \"MISSING\"))\r");
+        expect_text("PATH_IMPORTED");
+        expect_text("$");
+    }
     send_text("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"__SIZE__~Dx~D~%\" r c) (values))\r");
     expect_text("__SIZE__24x100");
     expect_text("$");
@@ -142,17 +180,17 @@ int main(int argc, char **argv) {
     send_text("jobs\r");expect_text("Running");expect_text("$");
     send_text("fg\r");expect_text("__JOB_CONTINUED__\r\n");
     wait_for_foreground_job();send_text("\032");expect_text("Stopped");expect_text("$");
-    send_text("kill %1\r");expect_text("$");
-    send_text("wait %1\r");expect_text("$");
-    send_text("echo st=$?\r");expect_text("st=143");expect_text("$");
+    /* One line, so no job report between kill and wait can retire the job. */
+    send_text("(progn (format t \"st=~a~%\" (progn (kill \"%1\") (wait \"%1\"))) (values))\r");
+    expect_text("st=143");expect_text("$");
     /* Ctrl-C interrupts wait without killing the background job. */
     send_text("sleep 30 &\r");expect_text("$");
     send_text("wait\r");expect_text("\033]133;C\033\\");
     nanosleep(&pause, NULL);send_text("\003");
     expect_text("cclsh: interrupted");expect_text("$");
     send_text("jobs\r");expect_text("Running");expect_text("$");
-    send_text("kill %1\r");expect_text("$");
-    send_text("wait %1\r");expect_text("$");
+    send_text("(progn (kill \"%1\") (wait \"%1\") (format t \"~a~a~%\" \"WAIT_\" (length cclsh::*jobs*)) (values))\r");
+    expect_text("WAIT_0");expect_text("$");
     size.ws_col = 65; size.ws_row = 18;
     if (ioctl(fd, TIOCSWINSZ, &size) < 0) fail("resize");
     send_text("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"__RESIZED__~Dx~D~%\" r c) (values))\r");
@@ -169,13 +207,20 @@ int main(int argc, char **argv) {
         if (result == child) {
             child = 0; close(fd);
             if (!WIFEXITED(status) || WEXITSTATUS(status)) fail("EOF exit status");
-            if (rmdir(home) < 0) fail("safe mode wrote files in isolated home");
+            if (configured) cleanup_home();
+            else if (rmdir(home) < 0) fail("safe mode wrote files in isolated home");
+            if (configured) puts("PASS configured PTY: PATH import keeps terminal ownership and input");
             puts("PASS: exact terminal geometry, bounded prompt padding, interactive input, Ctrl-C, Ctrl-Z, jobs/bg/fg/disown, break, kill, wait, resize and EOF");
             return 0;
         }
+        /* Once the shell has closed the terminal, poll reports a hangup at
+           once and read fails; wait out the rest of its exit instead of
+           spending every remaining iteration in a few microseconds. */
         struct pollfd pending = {fd, POLLIN, 0};
-        if (poll(&pending, 1, 100) > 0) {
-            char drain[8192]; (void)read(fd, drain, sizeof(drain));
+        char drain[8192];
+        if (poll(&pending, 1, 100) <= 0 || read(fd, drain, sizeof(drain)) <= 0) {
+            struct timespec tick = {0, 100000000};
+            nanosleep(&tick, NULL);
         }
     }
     fail("EOF did not exit");

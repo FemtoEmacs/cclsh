@@ -120,6 +120,10 @@
            #:pushd
            #:popd
            #:dirs
+           #:backdoor
+           #:backdoor-replay
+           #:snippet
+           #:*snippet*
            #:export
            #:unset
            #:getenv
@@ -128,6 +132,7 @@
            #:environment-variables
            #:terminal-name
            #:config-directory
+           #:inherit-path-from-shell
            #:quicklisp-setup
            #:shell-error
            #:command-not-found-error

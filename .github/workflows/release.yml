@@ -126,6 +126,6 @@ jobs:
             gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "$(cat VERSION) — tabs, file editing and command regressions" \
+              --title "$(cat VERSION)" \
               --notes-file "release-notes/v$(cat VERSION).md" --latest
           fi

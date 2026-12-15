@@ -49,6 +49,8 @@
                   :depends-on ("dispatch" "line-editor" "prompt" "directory"
                                "builtins" "pipeline" "jobs" "manual"
                                "prewarm"))
+                 (:file "backdoor"
+                  :depends-on ("main" "dispatch" "jobs" "directory"))
                  #+sbcl (:file "session-server" :pathname "sbcl/session-server"
-                          :depends-on ("main")))))
+                          :depends-on ("main" "backdoor")))))
   :description "A system shell running inside Common Lisp")
