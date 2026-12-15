@@ -556,3 +556,12 @@
      (format nil "(let ((before (getenv ~s))) (let ((cclsh::*session-environment* (make-hash-table :test (quote equal)))) (setenv ~s ~s) (inherit-path-from-shell ~s) (assert (equal (getenv ~s) ~s))) (assert (equal (getenv ~s) before)) (values))"
              "PATH" "PATH" "/session-only:/bin" shell "PATH" "/session-only:/bin" "PATH")
      :output "")))
+
+(test-cases:deftest portable-directory-listing-with-spaces
+  (fixture-file "listing folder/visible.txt" "data")
+  (shell-case "(cclsh::directory-listing \"listing folder\")"
+              :contains "visible.txt")
+  (shell-case "(cclsh::directory-listing \"listing folder/visible.txt\")"
+              :contains "visible.txt")
+  (shell-case "(cclsh::directory-listing \"missing-listing-folder\")"
+              :error-contains "No such file or directory"))

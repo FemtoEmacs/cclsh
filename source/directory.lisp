@@ -363,3 +363,36 @@ home; - goes to OLDPWD; an existing directory is used directly."
                                    (probe-file *zoxide-program*)))
                       (zoxide--disable))
                     status)))))))
+
+(defun directory-listing (&rest paths)
+  "List directory entries, one per line, without an external ls program."
+  (handler-case
+      (progn
+        (dolist (name (or paths '(".")))
+          (let ((path (probe-file (merge-pathnames
+                                  (uiop:parse-native-namestring name)
+                                  (current-directory)))))
+            (unless path (error "No such file or directory: ~a" name))
+            (if (uiop:directory-pathname-p path)
+                (dolist (entry (sort (append (uiop:directory-files path)
+                                             (uiop:subdirectories path))
+                                     #'string-lessp :key #'namestring))
+                  (format t "~a~%"
+                          (if (uiop:directory-pathname-p entry)
+                              (format nil "~a/" (car (last (pathname-directory entry))))
+                              (file-namestring entry))))
+                (format t "~a~%" (file-namestring path)))))
+        0)
+    (error (condition)
+      (format *error-output* "directory listing: ~a~%" condition)
+      1)))
+
+#+win32
+(defcommand ls (&rest paths)
+  "List files and folders. Accepts directory or file names."
+  (apply #'directory-listing paths))
+
+#+win32
+(defcommand dir (&rest paths)
+  "List files and folders. Accepts directory or file names."
+  (apply #'directory-listing paths))

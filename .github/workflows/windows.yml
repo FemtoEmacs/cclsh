@@ -120,6 +120,8 @@ jobs:
             @('-c', 'cmd /d /c echo cclsh-runs-programs')
           # The exit status of an external program.
           Probe 'cclsh -c cmd exit 7' $null 7 @('-c', 'cmd /d /c exit 7')
+          Probe 'cclsh ls' $null 0 @('-c', 'ls')
+          Probe 'cclsh dir' $null 0 @('-c', 'dir')
           if ($failed -gt 0) { throw "$failed shell tests failed" }
           # The last probe intentionally exits 7; all assertions passed.
           exit 0
@@ -135,6 +137,13 @@ jobs:
           $text | Out-File -Encoding utf8 build/windows-diagnose.log
           $message = $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
           Write-Output "::error title=Windows diagnosis::$message"
+      - name: Test interactive Windows console redraw
+        shell: pwsh
+        run: |
+          gcc -O2 -Wall -Wextra tests/windows-console.c -o build/windows-console.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Console test compilation failed' }
+          & build/windows-console.exe "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Interactive console regression failed' }
       - name: Build the installer
         shell: pwsh
         run: |
