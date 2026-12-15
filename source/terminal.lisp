@@ -182,6 +182,10 @@ in the calling thread and restore the exact prior mask after FUNCTION."
   (and *presentation-enabled*
        (= 1 (external-call "isatty" :int 1 :int))))
 
+(defun terminal-line-input-stream ()
+  "Return the stream the line editor reads keys from."
+  *standard-input*)
+
 (defparameter *semantic-prompt-markers-enabled* t
   "Emit OSC 133 prompt lifecycle markers on interactive terminal output.")
 

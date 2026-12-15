@@ -450,3 +450,24 @@ substitute the server's environment or change another tab's PATH.
 - **Tests:** the configured PTY test now writes `.zshrc` and `.profile`
   fixtures that add a folder to PATH, checks that the folder reached
   cclsh, and runs with zsh and with bash (`make check` runs both).
+
+## The Windows build stopped at SIGCONT
+
+- **Seen:** the Windows installer workflow failed while compiling
+  `source/sbcl/terminal.lisp`; no installer was made.
+- **Cause:** the SBCL build loaded the Unix terminal and process
+  backends on every system. They name SIGCONT, termios, `posix_spawn`
+  and `waitpid`, which the native Windows SBCL does not have. Command
+  lookup also assumed `:` between PATH folders, `/` at the start of an
+  absolute name and an executable permission bit.
+- **Fix:** `cclsh.asd` loads `sbcl/win32-terminal.lisp` and
+  `sbcl/win32-process.lisp` on Windows, and leaves out the session
+  server. They use the console API, Windows handles, `CreateProcess`
+  through `run-program` and `TerminateProcess`. Command lookup uses `;`,
+  drive names and PATHEXT on Windows. The line editor reads a console
+  through Clinedi's Windows stream, because SBCL's own console reader
+  drops the Enter key in raw mode.
+- **Tests:** `windows-backends-match-unix` checks that each Windows
+  backend defines every public name of its Unix twin. The workflow
+  builds and runs `cclsh.exe` on Windows.
+

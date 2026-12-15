@@ -101,6 +101,14 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or "$answer".Trim() -ne '42') {
             throw "cclsh -c returned '$answer' ($LASTEXITCODE)"
           }
+          # An external program, found through PATH and PATHEXT.
+          $echo = & $cclsh -c 'cmd /d /c echo cclsh-runs-programs'
+          if ($LASTEXITCODE -ne 0 -or "$echo".Trim() -ne 'cclsh-runs-programs') {
+            throw "cclsh did not run cmd: '$echo' ($LASTEXITCODE)"
+          }
+          # The exit status of an external program.
+          & $cclsh -c 'cmd /d /c exit 7'
+          if ($LASTEXITCODE -ne 7) { throw "exit status was $LASTEXITCODE, not 7" }
       - name: Build the installer
         shell: pwsh
         run: |

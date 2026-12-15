@@ -36,6 +36,7 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
    prompt
    :history history
    :history-match-function #'history-search-match-p
+   :input-stream (terminal-line-input-stream)
    :terminal-size-function #'terminal-size
    :raw-mode-function #'terminal-raw
    :restore-function #'terminal-restore

@@ -444,6 +444,38 @@
     (shell-case (format nil "(progn (setf cclsh::*lean-directory* ~s) (setenv \"PATH\" \"/bin\") (cclsh::environment-add-lean) (write-line (getenv \"PATH\")) (values))"
                         (concatenate 'string *command-root* "no-such-lean"))
                 :output (nl "/bin"))))
+;; The Windows build stopped at SIGCONT in sbcl/terminal.lisp: Windows
+;; has no Unix signals, so it now loads sbcl/win32-terminal.lisp and
+;; sbcl/win32-process.lisp instead. Each must define every public name of
+;; its Unix twin, or the shared code would call an undefined function.
+(defun backend-defined-names (file)
+  "Public names defined at top level in FILE, read as text, since the
+   Windows files name packages that exist only on Windows."
+  (with-open-file (in (merge-pathnames file (uiop:getcwd)))
+    (loop for line = (read-line in nil) while line
+          for words = (uiop:split-string line :separator '(#\Space))
+          when (and (second words)
+                    (member (first words)
+                            '("(defun" "(defmacro" "(defconstant" "(defvar"
+                              "(defparameter" "(define-condition" "(defstruct")
+                            :test #'string=))
+            append (let ((name (string-trim "()" (second words))))
+                     (unless (or (search "--" name) (zerop (length name)))
+                       (list name))))))
+(test-cases:deftest windows-backends-match-unix
+  (dolist (pair '(("source/sbcl/terminal.lisp" "source/sbcl/win32-terminal.lisp")
+                  ("source/sbcl/process.lisp" "source/sbcl/win32-process.lisp")))
+    (let ((windows (backend-defined-names (second pair))))
+      (dolist (name (backend-defined-names (first pair)))
+        ;; Unix-only constants: the ioctl request, waitpid flags, fcntl and
+        ;; POSIX_SPAWN settings that the Windows backend has no use for.
+        (unless (or (eql 0 (search "+process-spawn-" name))
+                    (member name '("+winsize-ioctl+" "+process-wuntraced+"
+                                   "+process-wcontinued+"
+                                   "+process-f-duplicate-cloexec+")
+                            :test #'string=))
+          (test-cases:check (member name windows :test #'string-equal)
+            (format nil "~a lacks ~a" (second pair) name)))))))
 ;; Must remain last: every currently registered builtin needs an explicit test.
 (test-cases:deftest builtin-coverage-gate
   (let ((seen nil))

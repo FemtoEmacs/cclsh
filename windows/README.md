@@ -47,9 +47,32 @@ The workflow also records SBCL's actual Windows capabilities in
 
 ## Status
 
-CCLSH does not yet run on Windows. Its job control uses Unix process
-groups, signals, `posix_spawn` and termios; native Windows has Job
-Objects, `CreateProcess`, the console API and ConPTY instead. Until a
-Windows version of `source/sbcl/process.lisp` and
-`source/sbcl/terminal.lisp` exists, the workflow stops at step 2. Each
-run then shows, in its uploaded logs, the next thing the port must do.
+The Windows build uses its own terminal and process backends,
+`source/sbcl/win32-terminal.lisp` and `source/sbcl/win32-process.lisp`,
+in place of the Unix ones. Native Windows has no termios, process
+groups or signals, so each Unix idea takes its nearest console meaning:
+
+```lisp
+((unix "termios raw mode")
+ (windows "console mode: no line input or echo, virtual-terminal keys"))
+((unix "posix_spawn with descriptors 0, 1, 2")
+ (windows "CreateProcess with three inheritable handle copies"))
+((unix "waitpid in a monitor thread")
+ (windows "a monitor thread waits on the process handle"))
+((unix "SIGKILL, SIGTERM, SIGINT and the other ending signals")
+ (windows "TerminateProcess"))
+((unix "Ctrl-Z, SIGTSTP, SIGCONT, bg after a stop")
+ (windows "not available: a job cannot be stopped"))
+((unix "Ctrl-C reaches only the foreground job")
+ (windows "the console sends it to all; CCLSH leaves it to the job"))
+((unix "the shared session server, cclshd")
+ (windows "not available: it needs Unix sockets"))
+```
+
+Commands are found through PATH, separated by `;`, and PATHEXT, so
+`git` runs `git.exe`. A pipeline that contains a builtin needs a `cat`
+program in PATH, such as the one of Git for Windows.
+
+No Windows computer has run these backends yet; the workflow's tests
+are the first check. A failed run uploads its logs, which show what the
+port must do next.

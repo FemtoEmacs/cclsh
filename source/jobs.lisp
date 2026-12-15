@@ -957,14 +957,15 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
                  "USR1" "SEGV" "USR2" "PIPE" "ALRM" "TERM" "CHLD" "CONT"
                  "STOP" "TSTP" "TTIN" "TTOU" "URG" "XCPU" "XFSZ" "VTALRM"
                  "PROF" "WINCH" "IO" "SYS")))
-    #+sbcl
+    #+(and sbcl (not win32))
     (loop for name in names
           for symbol = (find-symbol (concatenate 'string "SIG" name)
                                     '#:sb-posix)
           when (and symbol (boundp symbol))
             collect (cons name (symbol-value symbol)))
     ;; The CCL build targets Linux only, like the rest of its constants.
-    #-sbcl
+    ;; Windows has no signals; its backend reads these Linux numbers.
+    #-(and sbcl (not win32))
     (mapcar #'cons names
             '(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 17 18 19 20 21 22 23
               24 25 26 27 28 29 31)))

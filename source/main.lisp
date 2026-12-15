@@ -95,7 +95,7 @@
 (defun environment--path-directories (path)
   "The directories of the PATH string PATH, without trailing slashes."
   (loop for start = 0 then (1+ end)
-        for end = (position #\: path :start start)
+        for end = (position *path-list-separator* path :start start)
         collect (string-right-trim "/" (subseq path start end))
         while end))
 
@@ -112,7 +112,9 @@
                                  (environment--path-directories path)
                                  :test #'string=))))
       (setenv "PATH" (if (and path (plusp (length path)))
-                         (concatenate 'string path ":" directory)
+                         (concatenate 'string path
+                                      (string *path-list-separator*)
+                                      directory)
                          directory))))
   (values))
 

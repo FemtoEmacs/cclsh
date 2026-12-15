@@ -1208,11 +1208,28 @@ argument unchanged."
 
 ;;; PATH lookup
 
+(defparameter *path-list-separator* #+win32 #\; #-win32 #\:
+  "The character between the folders of PATH.")
+
+(defun path--separator-p (character)
+  "True when CHARACTER separates the folders of a file name."
+  (or (char= character #\/) #+win32 (char= character #\\)))
+
+(defun path--absolute-p (text)
+  "True when the file name TEXT does not depend on the working folder.
+   On Windows a drive name such as C: also starts an absolute name."
+  (and (plusp (length text))
+       (or (path--separator-p (char text 0))
+           #+win32 (and (>= (length text) 3)
+                        (alpha-char-p (char text 0))
+                        (char= (char text 1) #\:)
+                        (path--separator-p (char text 2))))))
+
 (defun path-directories (&optional (path (getenv "PATH")))
   "Return the components of PATH. An empty component denotes the current directory."
   (when path
     (loop with start = 0
-          for split = (position #\: path :start start)
+          for split = (position *path-list-separator* path :start start)
           collect (subseq path start split)
           while split
           do (setf start (1+ split)))))
@@ -1220,29 +1237,53 @@ argument unchanged."
 (defun path--cache-source (path)
   "Return the cache key for PATH. Include the working directory if any entry is relative."
   (if (and path
-           (loop with start = 0
-                 for separator = (position #\: path :start start)
-                 unless (and (< start (length path))
-                             (char= (char path start) #\/)) return t
-                 while separator
-                 do (setf start (1+ separator))))
+           (notevery #'path--absolute-p (path-directories path)))
       (cons path (ccl:native-translated-namestring (current-directory)))
       path))
 
 (defun path--directory-prefix (directory cwd)
   "Return an absolute directory name with a trailing slash."
-  (let ((absolute (if (and (plusp (length directory))
-                           (char= (char directory 0) #\/))
+  (let ((absolute (if (path--absolute-p directory)
                       directory
                       (concatenate 'string cwd directory))))
-    (if (char= (char absolute (1- (length absolute))) #\/)
+    (if (path--separator-p (char absolute (1- (length absolute))))
         absolute
-        (concatenate 'string absolute "/"))))
+        (concatenate 'string absolute #-win32 "/" #+win32 "\\"))))
+
+#+win32
+(defun path--windows-extensions ()
+  "The executable file types of PATHEXT, in lower case, each with its dot."
+  (mapcar #'string-downcase
+          (remove "" (uiop:split-string (or (getenv "PATHEXT")
+                                            ".COM;.EXE;.BAT;.CMD")
+                                        :separator ";")
+                  :test #'string=)))
+
+#+win32
+(defun path--windows-executable-name-p (name)
+  "True when NAME ends in one of the executable types of PATHEXT."
+  (let ((dot (position #\. name :from-end t)))
+    (and dot
+         (member (string-downcase (subseq name dot))
+                 (path--windows-extensions) :test #'string=)
+         t)))
+
+(defun path--candidates (prefix name)
+  "The file names under PREFIX that can run the command NAME.
+   Windows finds git.exe for git, trying the types of PATHEXT in order."
+  #-win32 (list (concatenate 'string prefix name))
+  #+win32 (if (path--windows-executable-name-p name)
+              (list (concatenate 'string prefix name))
+              (loop for type in (path--windows-extensions)
+                    collect (concatenate 'string prefix name type))))
 
 (defun path--executable-p (candidate)
   "Return true if CANDIDATE is an executable file."
   (and (not (find #\Null candidate))
+       ;; Windows runs a file by its type, not by a permission bit.
+       #+win32 (path--windows-executable-name-p candidate)
        ;; POSIX X_OK is 1. Directories also pass this check if searchable.
+       #-win32
        (zerop #+ccl (ccl::with-utf-8-cstr (path candidate)
                       (external-call "access" :address path :int 1 :int))
               #+sbcl (cffi:foreign-funcall "access" :string candidate :int 1 :int))
@@ -1254,9 +1295,11 @@ argument unchanged."
                     (cwd (ccl:native-translated-namestring (current-directory))))
   "Scan PATH for executable NAME and preserve the invocation name."
   (loop for directory in (path-directories path)
-        for candidate = (concatenate 'string (path--directory-prefix directory cwd) name)
-        when (path--executable-p candidate)
-          return candidate))
+        for found = (find-if #'path--executable-p
+                             (path--candidates
+                              (path--directory-prefix directory cwd) name))
+        when found
+          return found))
 
 (defun path-search (name &key refresh)
   "Find executable NAME in PATH. If REFRESH is true, rescan stale hits and misses."

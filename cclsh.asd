@@ -8,7 +8,8 @@
                #+sbcl "sb-cltl2"
                #+sbcl "sb-posix"
                #+sbcl "trivial-gray-streams"
-               #+sbcl "cffi")
+               #+sbcl "cffi"
+               #+(and sbcl win32) "clinedi/win32")
   :components ((:module "source"
                 :components
                  (#+sbcl (:file "sbcl/compat")
@@ -21,11 +22,19 @@
                  #+sbcl (:file "prewarm" :pathname "sbcl/prewarm"
                           :depends-on ("package" "environment"))
                  #+ccl (:file "terminal" :depends-on ("package"))
-                 #+sbcl (:file "terminal" :pathname "sbcl/terminal"
-                          :depends-on ("session-state"))
+                 #+(and sbcl (not win32))
+                 (:file "terminal" :pathname "sbcl/terminal"
+                  :depends-on ("session-state"))
+                 #+(and sbcl win32)
+                 (:file "terminal" :pathname "sbcl/win32-terminal"
+                  :depends-on ("session-state"))
                  #+ccl (:file "process" :depends-on ("package" "environment"))
-                 #+sbcl (:file "process" :pathname "sbcl/process"
-                          :depends-on ("package" "environment"))
+                 #+(and sbcl (not win32))
+                 (:file "process" :pathname "sbcl/process"
+                  :depends-on ("package" "environment"))
+                 #+(and sbcl win32)
+                 (:file "process" :pathname "sbcl/win32-process"
+                  :depends-on ("package" "environment"))
                  (:file "lexer"    :depends-on ("package"))
                  (:file "command"  :depends-on ("package" "environment" "lexer"))
                  (:file "jobs"     :depends-on ("command" "terminal" "process"))
@@ -51,6 +60,7 @@
                                "prewarm"))
                  (:file "backdoor"
                   :depends-on ("main" "dispatch" "jobs" "directory"))
-                 #+sbcl (:file "session-server" :pathname "sbcl/session-server"
+                 ;; Unix sockets and descriptor passing; Windows has neither.
+                 #+(and sbcl (not win32)) (:file "session-server" :pathname "sbcl/session-server"
                           :depends-on ("main" "backdoor")))))
   :description "A system shell running inside Common Lisp")

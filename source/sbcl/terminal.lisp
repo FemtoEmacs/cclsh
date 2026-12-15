@@ -73,6 +73,10 @@
   "True when presentation output is an interactive terminal."
   (and *presentation-enabled* (= 1 (terminal--isatty *shell-output-fd*))))
 
+(defun terminal-line-input-stream ()
+  "Return the stream the line editor reads keys from."
+  *standard-input*)
+
 (defparameter *semantic-prompt-markers-enabled* t)
 (defvar *semantic-command-marker-active* nil)
 
