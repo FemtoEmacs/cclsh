@@ -471,3 +471,23 @@ substitute the server's environment or change another tab's PATH.
   backend defines every public name of its Unix twin. The workflow
   builds and runs `cclsh.exe` on Windows.
 
+
+## Windows console redraw and missing directory commands
+
+Wine displayed successive edits on separate rows. The Windows backend
+ignored failures to enable raw console modes. It now checks both mode
+changes and restores the saved settings if either fails. Wine defaults
+to ordinary console line input, without ANSI redraw or prompt markers.
+`CCLSH_CONSOLE=basic` requests this mode; `CCLSH_CONSOLE=vt` requests the
+full line editor. Basic mode uses the console's own editing and echo.
+
+Windows also lacked `ls` and `dir`: neither is a standalone program in
+an ordinary Windows installation. Both are now CCLSH commands that list
+files and folders, including paths containing spaces. These commands
+accept file and directory names; Unix ls flags and cmd dir switches
+are not implemented.
+
+`tests/windows-console.c` types a Lisp expression into an actual Windows
+console, checks that each key stays on the same row, and verifies the
+result. The workflow runs this regression in both full and basic modes.
+`portable-directory-listing-with-spaces` checks directory listing.

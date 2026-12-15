@@ -104,6 +104,28 @@
 (defvar *terminal-line-input-stream* nil
   "The console input stream used by the line editor, made on first use.")
 
+;;; Wine's console does not implement all of the VT redraw controls used
+;;; by the editor. Keep cooked console input there, rather than duplicating
+;;; partial input down the screen. CCLSH_CONSOLE=basic also selects it on
+;;; Windows; CCLSH_CONSOLE=vt explicitly requests the full line editor.
+(sb-alien:define-alien-routine ("GetModuleHandleA" terminal--module-handle)
+    (sb-alien:unsigned 64)
+  (name sb-alien:c-string))
+(sb-alien:define-alien-routine ("GetProcAddress" terminal--proc-address)
+    (sb-alien:unsigned 64)
+  (module (sb-alien:unsigned 64))
+  (name sb-alien:c-string))
+
+(defun terminal--basic-console-p ()
+  "Use cooked line input when requested or running under Wine."
+  (let ((choice (sb-ext:posix-getenv "CCLSH_CONSOLE")))
+    (cond ((equal choice "basic") t)
+          ((equal choice "vt") nil)
+          (t (let ((module (terminal--module-handle "ntdll.dll")))
+               (and (not (zerop module))
+                    (not (zerop (terminal--proc-address
+                                  module "wine_get_version")))))))))
+
 ;;; Standard handles
 
 (defun terminal--std-handle (which)
@@ -141,13 +163,14 @@
 
 (defun terminal-output-tty-p ()
   "True when presentation output is a console."
-  (and *presentation-enabled* (terminal--console-mode *shell-output-fd*) t))
+  (and *presentation-enabled* (not (terminal--basic-console-p))
+       (terminal--console-mode *shell-output-fd*) t))
 
 (defun terminal-line-input-stream ()
   "Return the stream the line editor reads keys from.
    SBCL's own console reader drops the carriage return that Enter sends in
    raw mode, so a console is read with Clinedi's ReadConsoleW stream."
-  (if (terminal-tty-p)
+  (if (and (terminal-tty-p) (not (terminal--basic-console-p)))
       (or *terminal-line-input-stream*
           (setf *terminal-line-input-stream*
                 (make-instance 'clinedi::console-input-stream
@@ -207,18 +230,25 @@
 
 (defun terminal-raw ()
   "Switch the console to unbuffered, non-echoing virtual-terminal input."
+  (when (terminal--basic-console-p)
+    (return-from terminal-raw nil))
   (let ((snapshot (terminal-attributes)))
     (when snapshot
       (setf *terminal-saved-termios* snapshot)
-      (terminal--set-console-mode
-       *shell-input-fd*
-       (logior (logandc2 (getf snapshot :input-mode)
-                         +console-raw-input-cleared+)
-               +console-raw-input-set+))
-      (when (getf snapshot :output-mode)
-        (terminal--set-console-mode
-         *shell-output-fd*
-         (logior (getf snapshot :output-mode) +console-output-set+)))
+      (unless (and
+               (not (zerop (terminal--set-console-mode
+                            *shell-input-fd*
+                            (logior (logandc2 (getf snapshot :input-mode)
+                                              +console-raw-input-cleared+)
+                                    +console-raw-input-set+))))
+               (getf snapshot :output-mode)
+               (not (zerop (terminal--set-console-mode
+                            *shell-output-fd*
+                            (logior (getf snapshot :output-mode)
+                                    +console-output-set+)))))
+        (terminal--apply-snapshot snapshot)
+        (setf *terminal-saved-termios* nil)
+        (return-from terminal-raw nil))
       (terminal--set-console-cp +console-utf-8+)
       (terminal--set-console-output-cp +console-utf-8+)
       t)))
@@ -249,6 +279,8 @@
 
 (defun terminal-shell-attributes-save ()
   "Remember the console state at shell startup and enable escape sequences."
+  (when (terminal--basic-console-p)
+    (setf *presentation-enabled* nil))
   (when (terminal--console-mode *shell-output-fd*)
     (terminal--set-console-mode
      *shell-output-fd*

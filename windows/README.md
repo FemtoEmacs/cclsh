@@ -79,3 +79,17 @@ external-command and exit-status checks. It also installed the package,
 ran the installed shell, uninstalled it and verified PATH restoration.
 This build uses the Windows console; the separate graphical frontend
 and tabs are not yet included.
+
+## Wine and basic console mode
+
+Wine uses ordinary console line input to avoid duplicated redraws on
+consoles with incomplete VT support. The console echoes and edits your
+line; CCLSH executes it after Enter. Completion and CCLSH's interactive
+history search require the full line editor on native Windows.
+
+Set `CCLSH_CONSOLE=basic` to request ordinary line input on Windows too.
+Set `CCLSH_CONSOLE=vt` to try the full line editor under Wine.
+
+`ls` and `dir` list files and folders without additional programs. Both
+accept file or directory names, including quoted names with spaces.
+They do not implement Unix ls flags or cmd dir switches.

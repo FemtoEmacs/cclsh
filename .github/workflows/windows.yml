@@ -144,6 +144,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Console test compilation failed' }
           & build/windows-console.exe "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Interactive console regression failed' }
+          & build/windows-console.exe "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe" basic
+          if ($LASTEXITCODE -ne 0) { throw 'Basic console regression failed' }
       - name: Build the installer
         shell: pwsh
         run: |

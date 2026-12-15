@@ -45,7 +45,7 @@ static void key(WCHAR c) {
     if (!WriteConsoleInputW(input, events, 2, &n) || n != 2) fail("send key");
 }
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
     WCHAR path[4096], command[4200];
     MultiByteToWideChar(CP_UTF8, 0, argv[1], -1, path, 4096);
     swprintf(command, 4200, L"\"%ls\"", path);
@@ -58,6 +58,7 @@ int main(int argc, char **argv) {
     SetConsoleWindowInfo(output, TRUE, &window);
     if (!SetConsoleScreenBufferSize(output, size)) fail("set geometry");
     SetEnvironmentVariableW(L"CCLSH_SAFE", L"1");
+    SetEnvironmentVariableW(L"CCLSH_CONSOLE", argc == 3 ? L"basic" : L"vt");
     STARTUPINFOW startup = {0};
     startup.cb = sizeof(startup);
     if (!CreateProcessW(path, command, NULL, NULL, TRUE, 0,
