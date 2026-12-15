@@ -1,9 +1,10 @@
 # CCLSH for Windows
 
-Windows users receive one file, `sbcl-sh-1.22-windows-amd64-Setup.exe` (using the current version). They
-need no make, compiler, MSYS2, Cygwin or SBCL: GitHub compiles CCLSH and
-builds the installer. The scheme follows the Windows installer of
-FemtoEmacs/Femto-Emacs (branch `windows`).
+[Download CCLSH sbcl-sh-1.22 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-windows-amd64-Setup.exe)
+
+Run `sbcl-sh-1.22-windows-amd64-Setup.exe`, then open **CCLSH** from the
+Start menu. SBCL and the required libraries are included. You do not
+need make, a compiler, MSYS2 or Cygwin.
 
 ## What the installer does
 
@@ -73,6 +74,8 @@ Commands are found through PATH, separated by `;`, and PATHEXT, so
 `git` runs `git.exe`. A pipeline that contains a builtin needs a `cat`
 program in PATH, such as the one of Git for Windows.
 
-No Windows computer has run these backends yet; the workflow's tests
-are the first check. A failed run uploads its logs, which show what the
-port must do next.
+The Windows runner compiled the shell and passed version, Lisp, builtin,
+external-command and exit-status checks. It also installed the package,
+ran the installed shell, uninstalled it and verified PATH restoration.
+This build uses the Windows console; the separate graphical frontend
+and tabs are not yet included.

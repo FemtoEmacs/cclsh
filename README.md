@@ -2,8 +2,8 @@
 
 A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
-This fork uses **SBCL**, with native Linux AMD64/ARM64 installers and
-macOS Apple Silicon/Intel source builds. The current version is
+This fork uses **SBCL**, with Windows x86-64 and Linux AMD64/ARM64
+installers, plus macOS Apple Silicon/Intel applications and source builds. The current version is
 **sbcl-sh-1.22**.
 
 ## Open CCLSH as an application
@@ -50,6 +50,19 @@ The app includes the shell, SBCL and its libraries. These builds are
 ad-hoc signed rather than Apple-notarized; a downloaded copy may need
 approval in macOS System Settings → Privacy & Security. Building locally
 with the commands below also creates the application.
+
+## Windows installer — version sbcl-sh-1.22
+
+[Download CCLSH sbcl-sh-1.22 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-windows-amd64-Setup.exe)
+
+Run the installer, then open **CCLSH** from the Start menu. It installs
+for your Windows account without administrator rights and adds `cclsh`
+to your user PATH. New Command Prompt and PowerShell windows can run it.
+SBCL and the required libraries are included.
+
+This version opens in the Windows console. The independent desktop
+window and tabs available on macOS and Linux are not included yet.
+See [Windows details](windows/README.md) for platform differences.
 
 ## Using CCLSH-USER
 
@@ -406,12 +419,12 @@ test.
 1. Standalone SBCL shell with macOS and Linux source builds.
 2. Independent desktop terminal application and Linux AMD64/ARM64
    installers (this release).
-3. Native Windows backend and installer.
+3. Native Windows console backend and installer (available).
 4. POSIX shell syntax/behavior and Chezweb integration.
 
 The current shell retains upstream cclsh syntax. POSIX compatibility is
-a later stage. Native Windows needs replacements for Unix process
-groups, signals, terminal controls and descriptor handling.
+a later stage. Windows uses native console and process backends; see
+[Windows details](windows/README.md) for job-control differences.
 
 ## Terminal implementation
 
