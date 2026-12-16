@@ -568,3 +568,11 @@ access could consequently write in the wrong folder. The setter now
 updates both, as it already did for session-local directory changes.
 `lisp-relative-files-follow-cd` creates a file in a temporary directory
 with spaces and verifies its actual location.
+
+## Windows supplementary Unicode process arguments
+
+SBCL's Windows process interface encodes foreign strings as UCS-2.
+An emoji in a filename therefore failed before the child could start.
+The process backend now supplies supplementary argument characters as
+UTF-16 surrogate pairs. Tests check the encoding boundaries and create
+and remove an emoji-named file through the bundled Windows utilities.

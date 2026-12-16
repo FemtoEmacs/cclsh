@@ -17,7 +17,7 @@
          (assert (zerop (run "touch" "--" "created file.txt")))
          (assert (probe-file "created file.txt"))
          (assert (zerop (run "touch" "--" "ação β 医 😀.txt")))
-         (assert (probe-file "ação β 医 😀.txt"))
+         (assert (zerop (run "coreutils" "test" "-f" "ação β 医 😀.txt")))
          (assert (zerop (run "rm" "--" "ação β 医 😀.txt")))
          (assert (zerop (run "mkdir" "-p" "--" "nested dir/child")))
          (with-open-file (out "nested dir/child/remove-me.txt" :direction :output)

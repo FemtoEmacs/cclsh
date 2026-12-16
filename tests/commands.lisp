@@ -643,3 +643,12 @@
                 (assert (probe-file ,(concatenate 'string folder "new-relative.txt")))
                 (values)))
      :output "")))
+
+(test-cases:deftest windows-supplementary-arguments-encode-as-utf16
+  (test-cases:check-equal '(97 231 227 111 32 946 32 21307 32 55357 56832)
+    (map 'list #'char-code (ccl::windows-utf16-code-units "ação β 医 😀")))
+  (test-cases:check-equal "plain argument" (ccl::windows-utf16-code-units "plain argument"))
+  (test-cases:check-equal '(55296 56320 56319 57343)
+    (map 'list #'char-code
+         (ccl::windows-utf16-code-units
+          (coerce (list (code-char #x10000) (code-char #x10ffff)) 'string)))))

@@ -245,7 +245,8 @@
               (let ((object
                       (handler-case
                           (sb-ext:run-program
-                           (sb-ext:parse-native-namestring program) arguments
+                           (sb-ext:parse-native-namestring program)
+                           (mapcar #'ccl::windows-utf16-code-units arguments)
                            :search t :wait nil
                            :environment environment
                            :directory (current-directory)

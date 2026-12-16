@@ -44,6 +44,18 @@
 
 (in-package #:ccl)
 
+(defun windows-utf16-code-units (text)
+  "Represent supplementary characters as surrogate pairs for SBCL's
+   Windows UCS-2 foreign-string interface. BMP text stays unchanged."
+  (with-output-to-string (out)
+    (loop for character across text for code = (char-code character)
+          do (if (< code #x10000)
+                 (write-char character out)
+                 (let ((offset (- code #x10000)))
+                   (write-char (code-char (+ #xd800 (ash offset -10))) out)
+                   (write-char (code-char (+ #xdc00 (logand offset #x3ff))) out))))))
+
+
 (require :sb-posix)
 
 (defvar *break-hook* nil)
