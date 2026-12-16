@@ -55,6 +55,18 @@ with the commands below also creates the application.
 
 [Download CCLSH sbcl-sh-1.23 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-Setup.exe)
 
+Microsoft Defender has reported `Trojan:Win32/Wacatac.B!ml` for the
+1.23 installer. The cause remains under investigation. A local ClamAV
+scan found no detections; that does not settle the Defender finding.
+
+[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-portable.zip)
+
+For the portable package, extract the whole folder and open `CCLSH.cmd`.
+It contains the same shell executable and syntax library as the tested
+installer, without installation or PATH changes. Keep antivirus
+protection enabled; the ZIP is an alternate package, not a clearance
+of the detected executable. The scan report and checksums are in Assets.
+
 Run the installer, then open **CCLSH** from the Start menu. It installs
 for your Windows account without administrator rights and adds `cclsh`
 to your user PATH. New Command Prompt and PowerShell windows can run it.
