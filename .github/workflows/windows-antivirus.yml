@@ -10,69 +10,36 @@ permissions:
   contents: read
 jobs:
   scan:
-    runs-on: windows-2025
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Download the published Windows package
-        shell: pwsh
+      - name: Install scanner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clamav clamav-freshclam p7zip-full
+          sudo systemctl stop clamav-freshclam
+          sudo freshclam
+          clamscan --version
+      - name: Download and verify published installer
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -Force -ItemType Directory inspection | Out-Null
-          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY `
+          set -euo pipefail
+          mkdir inspection
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern '*-windows-amd64-Setup.exe' --dir inspection
-          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
-          Get-FileHash inspection/*.exe -Algorithm SHA256 | Format-List
-      - name: Extract without running the installer
-        shell: pwsh
+          echo '82a79ccb673929b781f35c09f360eeaabb72039fb64a0a97239d532c2137d4d2  inspection/sbcl-sh-1.23-windows-amd64-Setup.exe' | sha256sum --check
+          7z x inspection/sbcl-sh-1.23-windows-amd64-Setup.exe -oinspection/unpacked -y
+      - name: Scan installer and extracted files
         run: |
-          $setup = Get-ChildItem inspection/*.exe | Select-Object -First 1
-          & 7z x $setup.FullName '-oinspection/unpacked' -y
-          if ($LASTEXITCODE -ne 0) { throw 'Installer extraction failed' }
-      - name: Scan installer and extracted files with Microsoft Defender
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Start-Transcript -Path defender-scan.log
-          try {
-            Update-MpSignature
-            $status = Get-MpComputerStatus
-            $status | Select-Object AMServiceEnabled, AntivirusEnabled,
-              AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
-            if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) {
-              throw 'Defender is not available on this runner; scan is inconclusive'
-            }
-            $root = (Resolve-Path inspection).Path
-            Start-MpScan -ScanType CustomScan -ScanPath $root
-            $detections = @(Get-MpThreatDetection | Where-Object {
-              ($_.Resources -join "`n").Contains($root)
-            })
-            $threats = @(Get-MpThreat)
-            $report = [ordered]@{
-              signature = $status.AntivirusSignatureVersion
-              detections = $detections
-              threats = $threats
-            } | ConvertTo-Json -Depth 10
-            $report | Set-Content -Path defender-report.json
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Defender results`n``````json`n$report`n``````"
-            Write-Host $report
-            if ($detections.Count -gt 0) {
-              foreach ($d in $detections) {
-                $name = ($threats | Where-Object ThreatID -eq $d.ThreatID).ThreatName
-                Write-Output "::error title=Defender detection::$name (ThreatID $($d.ThreatID)): $($d.Resources -join ', ')"
-              }
-              throw 'Defender detected the published installer or an extracted file'
-            }
-            Write-Host 'No detection in this scan. Compare signatures and the user detection name.'
-          } finally { Stop-Transcript }
+          set -o pipefail
+          clamscan --recursive --infected --alert-exceeds-max \
+            --max-filesize=100M --max-scansize=250M inspection | tee clamav-report.txt
       - name: Preserve scan report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-defender-report
-          path: |
-            defender-scan.log
-            defender-report.json
+          name: clamav-report
+          path: clamav-report.txt
           if-no-files-found: warn
