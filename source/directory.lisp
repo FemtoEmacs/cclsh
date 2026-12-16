@@ -369,9 +369,11 @@ home; - goes to OLDPWD; an existing directory is used directly."
   (handler-case
       (progn
         (dolist (name (or paths '(".")))
-          (let* ((candidate (merge-pathnames
-                             (uiop:parse-native-namestring name)
-                             (current-directory)))
+          (let* ((candidate (if (member name '("." "") :test #'equal)
+                                (current-directory)
+                                (merge-pathnames
+                                 (uiop:parse-native-namestring name)
+                                 (current-directory))))
                  (path (or (uiop:directory-exists-p candidate)
                            (probe-file candidate))))
             (unless path (error "No such file or directory: ~a" name))

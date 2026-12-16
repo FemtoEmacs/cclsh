@@ -129,6 +129,9 @@ jobs:
           $cclsh = "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
           try {
             $env:PATH = ''
+            $diagnostic = '(format t "cwd=~s files=~s raw=~s~%" (ccl:current-directory) (uiop:directory-files (ccl:current-directory)) (directory (merge-pathnames "*.*" (ccl:current-directory))))'
+            Probe 'directory enumeration diagnostic' $null 0 @('-c', $diagnostic)
+            Probe 'cclsh ls explicit file' 'builtin-marker.txt' 0 @('-c', 'ls builtin-marker.txt')
             Probe 'cclsh ls without PATH' 'builtin-marker.txt' 0 @('-c', 'ls')
             Probe 'cclsh dir without PATH' 'builtin-marker.txt' 0 @('-c', 'dir')
             Probe 'cclsh pwd without PATH' $null 0 @('-c', 'pwd')
