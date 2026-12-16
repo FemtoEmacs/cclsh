@@ -159,6 +159,11 @@ jobs:
           $text | Out-File -Encoding utf8 build/windows-diagnose.log
           $message = $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
           Write-Output "::error title=Windows diagnosis::$message"
+      - name: Test Windows path completion in the user package
+        shell: pwsh
+        run: |
+          & build/windows/stage/bin/cclsh.exe -c '(load "tests/windows-completion.lisp")'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows path completion regression failed' }
       - name: Test interactive Windows console redraw
         shell: pwsh
         run: |

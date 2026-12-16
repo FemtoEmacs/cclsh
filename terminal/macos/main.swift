@@ -72,10 +72,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         case "tab-action":
             guard let action=value["action"] as? String, let app=NSApp.delegate as? AppDelegate else { return }
             switch action {
-            case "tab": window.makeKeyAndOrderFront(nil);app.newTab()
+            case "tab": app.newTabFrom(self)
             case "xtab": window.performClose(nil)
-            case "ntab": window.selectNextTab(nil)
-            case "ptab": window.selectPreviousTab(nil)
+            case "ntab": selectAdjacentTab(1)
+            case "ptab": selectAdjacentTab(-1)
             default: break
             }
         case "input":
@@ -199,6 +199,15 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     func paste() { if let text = NSPasteboard.general.string(forType: .string) { js("terminalPaste(\(quoted(text)))") } }
     func zoom(_ delta: Int) { fontSize = delta == 0 ? 16 : max(10,min(36,fontSize + delta)); UserDefaults.standard.set(fontSize, forKey: "fontSize"); js("terminalZoom(\(fontSize))") }
     func type(_ text: String) { js("terminalTestInput(\(quoted(text)))") }
+    func selectAdjacentTab(_ delta: Int) {
+        guard let group = window.tabGroup,
+              let index = group.windows.firstIndex(where: { $0 === window }),
+              !group.windows.isEmpty else { return }
+        let count = group.windows.count
+        let target = group.windows[(index + delta + count) % count]
+        group.selectedWindow = target
+        target.makeKeyAndOrderFront(nil)
+    }
     func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)\nTerminal screen:\n\(lastTestScreen)"); exit(1) }
     func testTabs() {
         guard let app=NSApp.delegate as? AppDelegate else { testFail("missing app delegate");return }
@@ -330,14 +339,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing=previous }
     @objc func newTab() {
         guard let current=active else { newWindow();return }
+        newTabFrom(current)
+    }
+    func newTabFrom(_ current: TerminalWindow) {
         let session=TerminalWindow()
         sessions.append(session)
         current.window.addTabbedWindow(session.window,ordered:.above)
         session.window.makeKeyAndOrderFront(nil)
     }
     @objc func newWindowForTab(_ sender: Any?) { newTab() }
-    @objc func nextTab() { active?.window.selectNextTab(nil) }
-    @objc func previousTab() { active?.window.selectPreviousTab(nil) }
+    @objc func nextTab() { active?.selectAdjacentTab(1) }
+    @objc func previousTab() { active?.selectAdjacentTab(-1) }
     @objc func closeWindow() { active?.window.performClose(nil) }
     @objc func quit() { for session in sessions { if !session.windowShouldClose(session.window) { return } }; for session in Array(sessions) { session.window.close() };NSApp.terminate(nil) }
     @objc func copyText() { active?.copySelection() }

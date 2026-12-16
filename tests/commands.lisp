@@ -582,3 +582,15 @@
     (cclsh::terminal-windows-tab-arguments "shell.exe" "C:/" "ntab"))
   (test-cases:check-equal '("-w" "0" "focus-tab" "--previous")
     (cclsh::terminal-windows-tab-arguments "shell.exe" "C:/" "ptab")))
+
+(test-cases:deftest windows-entry-basename-keeps-completions-relative
+  (dolist (pair '(("C:\\Users\\tester\\.cache\\" ".cache")
+                  ("C:\\Users\\tester\\notes.txt" "notes.txt")
+                  ("\\\\server\\share\\folder name\\" "folder name")
+                  ("C:/Users/tester/.cache/" ".cache")))
+    (test-cases:check-equal (second pair)
+      (cclsh::directory-entry-basename (first pair) t)))
+  (test-cases:check-equal "literal\\name.txt"
+    (cclsh::directory-entry-basename "/tmp/literal\\name.txt" nil))
+  (test-cases:check-equal "C:/Users/tester/.cache/"
+    (cclsh::completion--normalized-path "C:\\Users\\tester\\.cache\\" t)))

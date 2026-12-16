@@ -515,3 +515,23 @@ prompt colours. It now preserves colour output while keeping cursor
 redraw and OSC prompt markers disabled. The Windows console regression
 checks the actual screen colour of the package name in both full and
 basic input modes, along with stable typing and Lisp evaluation.
+
+## Windows TAB completion inserted absolute paths twice
+
+Directory enumeration removed only forward slashes from native entry
+names. Windows returned backslashes, so the whole absolute path became
+the supposed basename and completion appended it to the existing prefix.
+Basename extraction now recognizes both separators on Windows, and
+completed Windows paths use forward slashes. Unix filenames retain
+literal backslashes. Tests cover drive and UNC basenames, relative and
+absolute completion, hidden folders, nested paths and spaces. Windows
+runs the complete-line candidates through the actual command parser.
+
+## Mac tab commands depended on keyboard focus
+
+The graphical regression exposed another tab race: a shell's tab request
+looked up the app's key window, which can be absent while another app
+has focus. New tabs now attach to the requesting shell's window, and
+next/previous selection uses that window's tab group directly. The
+existing graphical Lisp-tab regression exercises creation, both directions
+and closing a tab with a surviving sibling.

@@ -184,6 +184,10 @@
     (values (mapcar #'completion--escape matches)
             (mapcar #'completion--display matches))))
 
+(defun completion--normalized-path (text &optional (windows-p #+win32 t #-win32 nil))
+  "Use forward slashes for Windows completion candidates."
+  (if windows-p (substitute #\/ #\\ text) text))
+
 (defun completion--files
     (prefix &key literal-leading-tilde-p clean-prefix-p)
   "File path candidates matching PREFIX. Directories complete with a
@@ -198,7 +202,7 @@ CLEAN-PREFIX-P says shell escapes have already been removed."
                (and (> (length prefix) 1)
                     (char= (char prefix 0) #\\)
                     (char= (char prefix 1) #\~))))
-         (clean          (if clean-prefix-p prefix (escape-remove prefix)))
+         (clean          (completion--normalized-path (if clean-prefix-p prefix (escape-remove prefix))))
          (slash          (position #\/ clean :from-end t))
          (directory-part (if slash (subseq clean 0 (1+ slash)) ""))
          (base           (if slash (subseq clean (1+ slash)) clean))
@@ -925,7 +929,7 @@ builtins without an argument declaration."
                          (if handled-p
                              (values argument-start candidates displays)
                              (values cursor nil nil)))))
-                    ((and command-position-p (not (find #\/ prefix)))
+                    ((and command-position-p (notany #'path--separator-p prefix))
                      (completion--commands-with-start start prefix))
                     (t
                      (let* ((tokens  (lex-command-line buffer))

@@ -51,30 +51,38 @@ ad-hoc signed rather than Apple-notarized; a downloaded copy may need
 approval in macOS System Settings → Privacy & Security. Building locally
 with the commands below also creates the application.
 
-## Windows installer — version sbcl-sh-1.23
+## Windows portable ZIP — version sbcl-sh-1.23
 
-[Download CCLSH sbcl-sh-1.23 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-Setup.exe)
+[Download CCLSH sbcl-sh-1.23 — Windows x86-64 ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-completion-portable.zip)
 
-Microsoft Defender has reported `Trojan:Win32/Wacatac.B!ml` for the
-1.23 installer. The cause remains under investigation. A local ClamAV
-scan found no detections; that does not settle the Defender finding.
+1. Download the ZIP. In File Explorer, open your **Documents** folder
+   and create a folder called **CCLSH**. This is inside your own Windows
+   account; no particular user name is required.
+2. Right-click the downloaded ZIP and choose **Extract All**. Use
+   **Browse** to select the CCLSH folder you just created, then extract.
+3. Open the extracted folders until you see **CCLSH.cmd**, **bin** and
+   **licenses** together. Double-click **CCLSH.cmd** to start.
 
-[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-af289f6-portable.zip)
+Extract the whole archive before starting CCLSH. Keep its files together;
+opening the launcher inside the compressed ZIP will not work. The ZIP
+includes SBCL and the syntax library. It needs no administrator rights,
+installation or PATH changes. To update, close CCLSH and extract the new
+ZIP into a new folder; your `~/.cclshrc` remains outside that folder.
 
-For the portable package, extract the whole folder and open `CCLSH.cmd`.
-It contains the same shell executable and syntax library as the tested
-installer, without installation or PATH changes. Keep antivirus
-protection enabled; the ZIP is an alternate package, not a clearance
-of the detected executable. The scan report and checksums are in Assets.
+On Linux with Wine, extract the whole ZIP into a folder in your Linux
+home directory. Open a terminal in the extracted folder containing
+`CCLSH.cmd`, then run `wine cmd /c CCLSH.cmd`.
 
-Run the installer, then open **CCLSH** from the Start menu. It installs
-for your Windows account without administrator rights and adds `cclsh`
-to your user PATH. New Command Prompt and PowerShell windows can run it.
-SBCL and the required libraries are included.
+In Windows Terminal, `(tab)` opens a CCLSH tab, `(ntab)` selects the next,
+`(ptab)` selects the previous, and `(xtab)` exits the current shell.
+Wine's basic input mode retains prompt colours but does not provide
+CCLSH's interactive completion; native Windows uses the full editor.
+Use forward slashes in shell paths, such as `C:/Users/your-name/notes`.
+TAB completes relative paths and paths containing spaces.
 
-This version opens in the Windows console. In Windows Terminal, `(tab)`
-opens a CCLSH tab, `(ntab)` selects the next tab, `(ptab)` selects the
-previous tab, and `(xtab)` exits the current shell. CCLSH's independent graphical frontend is not included on Windows.
+Defender reported `Trojan:Win32/Wacatac.B!ml` for the original 1.23 NSIS
+installer. That investigation remains open; keep normal antivirus
+protection enabled. Scan reports and checksums are in release Assets.
 See [Windows details](windows/README.md) for platform differences.
 
 ## Using CCLSH-USER

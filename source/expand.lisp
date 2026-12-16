@@ -195,10 +195,20 @@ implicit directory change is safe only when the final command has one word."
              (directory-exists-p (first words)))
     (first words)))
 
+(defun directory-entry-basename (native &optional (windows-p #+win32 t #-win32 nil))
+  "Return just the entry name, respecting this platform's separators."
+  (let* ((trimmed (string-right-trim (if windows-p "/\\" "/") native))
+         (slash (position-if (lambda (char)
+                               (or (char= char #\/)
+                                   (and windows-p (char= char #\\))))
+                             trimmed :from-end t)))
+    (subseq trimmed (if slash (1+ slash) 0))))
+
 (defun directory-entry-names (directory)
   "List the entry names in DIRECTORY (a string; empty means the current
    directory). Returns (values file-names directory-names)."
-  (let* ((base    (cond ((string= directory "")
+  (let* ((directory #+win32 (substitute #\/ #\\ directory) #-win32 directory)
+         (base    (cond ((string= directory "")
                          "./")
                         ((char= (char directory (1- (length directory))) #\/)
                          directory)
@@ -218,12 +228,7 @@ implicit directory change is safe only when the final command has one word."
         ;; itself rather than as st\*ar.txt.
         (let* ((native  (ignore-errors
                           (ccl:native-translated-namestring entry)))
-               (trimmed (and native (string-right-trim "/" native)))
-               (name    (and trimmed
-                             (subseq trimmed
-                                     (1+ (or (position #\/ trimmed
-                                                       :from-end t)
-                                             -1))))))
+               (name (and native (directory-entry-basename native))))
           (when (and name (plusp (length name)))
             (if (pathname-directory-form-p entry)
                 (push name subdirectories)
