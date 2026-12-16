@@ -214,7 +214,12 @@ implicit directory change is safe only when the final command has one word."
                          directory)
                         (t
                          (concatenate 'string directory "/"))))
-         (wild    (merge-pathnames (make-pathname :name ':wild :type ':wild) base))
+         (directory-path
+           (merge-pathnames (uiop:ensure-directory-pathname
+                             (uiop:parse-native-namestring base))
+                            (current-directory)))
+         (wild    (merge-pathnames (make-pathname :name ':wild :type ':wild)
+                                   directory-path))
          (entries (ignore-errors
                     #+ccl
                     (directory wild :directories t :files t :follow-links nil)

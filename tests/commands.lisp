@@ -594,3 +594,11 @@
     (cclsh::directory-entry-basename "/tmp/literal\\name.txt" nil))
   (test-cases:check-equal "C:/Users/tester/.cache/"
     (cclsh::completion--normalized-path "C:\\Users\\tester\\.cache\\" t)))
+
+(test-cases:deftest completion-after-cd-uses-current-directory
+  (fixture-file "moved completion/native-marker.txt" "fixture")
+  (shell-case
+   (format nil "(progn (setf (ccl:current-directory) (uiop:ensure-directory-pathname ~s)) (multiple-value-bind (start matches) (cclsh::complete-line ~s 13) (assert (= 3 start)) (assert (equal matches (list ~s)))) (values))"
+           (concatenate 'string *command-root* "moved completion/")
+           "ls ./native-m" "./native-marker.txt")
+   :output ""))

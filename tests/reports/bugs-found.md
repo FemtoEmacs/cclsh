@@ -535,3 +535,11 @@ has focus. New tabs now attach to the requesting shell's window, and
 next/previous selection uses that window's tab group directly. The
 existing graphical Lisp-tab regression exercises creation, both directions
 and closing a tab with a surviving sibling.
+
+## Completion searched the startup directory after cd
+
+File enumeration merged relative patterns with the Lisp reader's default
+pathname, which still named the startup folder after cd. It now resolves
+patterns against the shell's actual current directory. The named
+`completion-after-cd-uses-current-directory` regression enters a folder
+with spaces and checks completion of a file that exists only there.

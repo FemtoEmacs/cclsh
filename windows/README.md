@@ -103,9 +103,15 @@ Run `cclsh --version` to see the source commit of the installed build.
 
 ## Portable package for testing
 
-[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-af289f6-portable.zip)
+[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-completion-portable.zip)
 
-Extract the whole folder and open `CCLSH.cmd`. Nothing is installed and
+In your own Windows account, open Documents and create a folder called
+CCLSH. Right-click the downloaded ZIP, choose Extract All, and use Browse
+to select that folder. Open the extracted folders until CCLSH.cmd, bin
+and licenses appear together. Double-click CCLSH.cmd there, after the
+extraction has finished. Keep all those files and folders together.
+
+Nothing is installed and
 PATH is unchanged. The shell executable and syntax library are identical
 to those in the tested installer.
 
