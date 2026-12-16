@@ -67,6 +67,17 @@ int main(int argc, char **argv) {
     Sleep(300);
     CONSOLE_SCREEN_BUFFER_INFO before, after;
     if (!GetConsoleScreenBufferInfo(output, &before)) fail("initial cursor");
+    /* Basic mode must retain prompt colours while avoiding cursor redraw. */
+    snapshot();
+    const WCHAR *prompt = wcsstr(screen, L"(CCLSH-USER)");
+    WORD attributes[12];
+    DWORD read_attributes;
+    DWORD offset = (DWORD)(prompt - screen);
+    COORD start = {(SHORT)(offset % 80), (SHORT)(offset / 80)};
+    if (!ReadConsoleOutputAttribute(output, attributes, 12, start, &read_attributes)
+        || read_attributes != 12) fail("read prompt colours");
+    if ((attributes[1] & 15) == (before.wAttributes & 15))
+        fail("prompt package lost its colour");
     const WCHAR *expression = L"(* 3 4 5)";
     for (const WCHAR *p = expression; *p; ++p) {
         key(*p);
@@ -84,6 +95,6 @@ int main(int argc, char **argv) {
         fail("exit did not finish");
     CloseHandle(child.hThread);
     CloseHandle(child.hProcess);
-    puts("PASS Windows console: typing stays on one row; Lisp prints 60");
+    puts("PASS Windows console: coloured prompt, stable typing, Lisp prints 60");
     return 0;
 }

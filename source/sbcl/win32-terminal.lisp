@@ -163,7 +163,7 @@
 
 (defun terminal-output-tty-p ()
   "True when presentation output is a console."
-  (and *presentation-enabled* (not (terminal--basic-console-p))
+  (and *presentation-enabled*
        (terminal--console-mode *shell-output-fd*) t))
 
 (defun terminal-line-input-stream ()
@@ -188,7 +188,7 @@
 
 (defun terminal-write-semantic-marker
     (marker &optional (status 0) (stream *standard-output*)
-             (enabled-p (and *semantic-prompt-markers-enabled*
+             (enabled-p (and (not (terminal--basic-console-p)) *semantic-prompt-markers-enabled*
                              (terminal-output-tty-p))))
   "Write one prompt lifecycle marker when terminal output permits it."
   (when enabled-p
@@ -198,7 +198,7 @@
 
 (defun terminal-finish-semantic-command
     (&optional (status 0) (stream *standard-output*)
-               (enabled-p (and *semantic-prompt-markers-enabled*
+               (enabled-p (and (not (terminal--basic-console-p)) *semantic-prompt-markers-enabled*
                                (terminal-output-tty-p))))
   "Emit the active command's completion marker once."
   (when *semantic-command-marker-active*
@@ -279,8 +279,6 @@
 
 (defun terminal-shell-attributes-save ()
   "Remember the console state at shell startup and enable escape sequences."
-  (when (terminal--basic-console-p)
-    (setf *presentation-enabled* nil))
   (when (terminal--console-mode *shell-output-fd*)
     (terminal--set-console-mode
      *shell-output-fd*
@@ -357,7 +355,7 @@
 
 (defun terminal-fresh-line ()
   "Ensure the next output begins on a new terminal line."
-  (if (terminal-output-tty-p)
+  (if (and (terminal-output-tty-p) (not (terminal--basic-console-p)))
       (multiple-value-bind (rows columns) (terminal-size)
         (declare (ignore rows))
         (write-string (ansi-reverse-video "⏎"))

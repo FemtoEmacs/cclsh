@@ -507,3 +507,11 @@ same executable in a Windows Terminal tab, preserving the directory.
 the next and previous Windows Terminal tabs through `wt.exe`.
 The launch-argument regression covers paths with spaces. Windows builds
 also embed their source commit in `--version` to identify revised builds.
+
+## Wine basic console lost prompt colours
+
+Basic input mode disabled all ANSI presentation, which also removed
+prompt colours. It now preserves colour output while keeping cursor
+redraw and OSC prompt markers disabled. The Windows console regression
+checks the actual screen colour of the package name in both full and
+basic input modes, along with stable typing and Lisp evaluation.

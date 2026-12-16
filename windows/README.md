@@ -85,7 +85,8 @@ CCLSH's separate graphical frontend is not included.
 
 ## Wine and basic console mode
 
-Wine uses ordinary console line input to avoid duplicated redraws on
+Wine keeps prompt colours and uses ordinary console line input to avoid
+duplicated redraws on
 consoles with incomplete VT support. The console echoes and edits your
 line; CCLSH executes it after Enter. Completion and CCLSH's interactive
 history search require the full line editor on native Windows.
