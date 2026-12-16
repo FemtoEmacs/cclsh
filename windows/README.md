@@ -88,7 +88,7 @@ CCLSH's separate graphical frontend is not included.
 Wine keeps prompt colours and uses ordinary console line input to avoid
 duplicated redraws on
 consoles with incomplete VT support. The console echoes and edits your
-line; CCLSH executes it after Enter. Completion and CCLSH's interactive
+line; CCLSH executes it after Enter. Live syntax highlighting, completion and CCLSH's interactive
 history search require the full line editor on native Windows.
 
 Set `CCLSH_CONSOLE=basic` to request ordinary line input on Windows too.
@@ -103,7 +103,7 @@ Run `cclsh --version` to see the source commit of the installed build.
 
 ## Portable package for testing
 
-[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-portable.zip)
+[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-af289f6-portable.zip)
 
 Extract the whole folder and open `CCLSH.cmd`. Nothing is installed and
 PATH is unchanged. The shell executable and syntax library are identical

@@ -59,7 +59,7 @@ Microsoft Defender has reported `Trojan:Win32/Wacatac.B!ml` for the
 1.23 installer. The cause remains under investigation. A local ClamAV
 scan found no detections; that does not settle the Defender finding.
 
-[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-portable.zip)
+[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-af289f6-portable.zip)
 
 For the portable package, extract the whole folder and open `CCLSH.cmd`.
 It contains the same shell executable and syntax library as the tested
