@@ -124,7 +124,10 @@ jobs:
           $savedPath = $env:PATH
           $fixture = "$env:RUNNER_TEMP\cclsh listing fixture"
           New-Item -Force -ItemType Directory $fixture | Out-Null
-          Set-Content -NoNewline "$fixture\builtin-marker.txt" 'fixture'
+          $marker = Join-Path $fixture 'builtin-marker.txt'
+          [System.IO.File]::WriteAllText($marker, 'fixture')
+          if (-not [System.IO.File]::Exists($marker)) { throw 'Listing fixture was not created' }
+          Get-ChildItem -LiteralPath $fixture | Format-List FullName
           Push-Location $fixture
           $cclsh = "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
           try {
