@@ -37,7 +37,17 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Start-Transcript -Path defender-scan.log
           try {
-            Update-MpSignature
+            Get-Service WinDefend | Format-List Name, Status, StartType
+            $service = Get-Service WinDefend
+            if ($service.Status -ne 'Running') {
+              Set-Service WinDefend -StartupType Automatic
+              Start-Service WinDefend
+              (Get-Service WinDefend).WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+            }
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try { Update-MpSignature; break }
+              catch { if ($attempt -eq 3) { throw }; Start-Sleep -Seconds 10 }
+            }
             $status = Get-MpComputerStatus
             $status | Select-Object AMServiceEnabled, AntivirusEnabled,
               AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
