@@ -1,7 +1,6 @@
 base64
 basename
 cat
-chmod
 cp
 cut
 date
