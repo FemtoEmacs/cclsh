@@ -559,6 +559,7 @@
 
 (test-cases:deftest portable-directory-listing-with-spaces
   (fixture-file "listing folder/visible.txt" "data")
+  (shell-case "(cclsh::directory-listing)" :contains "listing folder/")
   (shell-case "(cclsh::directory-listing \"listing folder\")"
               :contains "visible.txt")
   (shell-case "(cclsh::directory-listing \"listing folder/visible.txt\")"
