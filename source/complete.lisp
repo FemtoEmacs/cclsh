@@ -48,6 +48,15 @@
                  :test #'string=)))
     (dolist (pair (command-registered-names))
       (pushnew (car pair) names :test #'string=))
+    (when *bundled-program-directory*
+      (dolist (file (directory-entry-names *bundled-program-directory*))
+        (when (path--executable-p
+               (concatenate 'string
+                            (path--directory-prefix *bundled-program-directory* "") file))
+          (pushnew (string-downcase
+                    #+win32 (pathname-name (uiop:parse-native-namestring file))
+                    #-win32 file)
+                   names :test #'string=))))
     names))
 
 (defparameter *completion-escaped-characters*

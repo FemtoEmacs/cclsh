@@ -1,9 +1,9 @@
 # CCLSH for Windows
 
-[Download CCLSH sbcl-sh-1.25 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.25/sbcl-sh-1.25-windows-amd64-portable.zip)
+[Download CCLSH sbcl-sh-1.26 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.26/sbcl-sh-1.26-windows-amd64-portable.zip)
 
 Extract the whole ZIP and open the folder named
-`sbcl-sh-1.25-windows-amd64`. Double-click **CCLSH.cmd** there.
+`sbcl-sh-1.26-windows-amd64`. Double-click **CCLSH.cmd** there.
 SBCL and the syntax library are included. No installer or PATH change
 is needed. Close older CCLSH windows before testing this version.
 
@@ -106,7 +106,7 @@ Run `cclsh --version` to see the source commit of the installed build.
 
 ## Portable package for testing
 
-[CCLSH sbcl-sh-1.25 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.25/sbcl-sh-1.25-windows-amd64-portable.zip)
+[CCLSH sbcl-sh-1.26 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.26/sbcl-sh-1.26-windows-amd64-portable.zip)
 
 In your own Windows account, open Documents and create a folder called
 CCLSH. Right-click the downloaded ZIP, choose Extract All, and use Browse
@@ -122,3 +122,15 @@ Defender has flagged the installer as `Trojan:Win32/Wacatac.B!ml`.
 ClamAV found no detections in the installer, extracted files or ZIP.
 The Defender finding remains unresolved; let antivirus scan the ZIP
 normally. Do not add exclusions to run this test package.
+
+## Included file utilities
+
+The ZIP includes Microsoft coreutils 2026.9.3, verified against the
+published archive checksum. Tools include rm, cp, mv, mkdir, rmdir, cat,
+grep, head, tail, wc, touch, cut, tr and checksum utilities. Their
+licenses, notices and command list are in licenses/windows-coreutils.
+
+These programs are found beside the portable shell when absent from
+PATH. PATH itself is unchanged. Windows ls, dir and pwd use the bundled
+tools for option support; dir maps to ls. Explicit program paths can
+select another executable. Use `coreutils --help` or `rm --help` for help.

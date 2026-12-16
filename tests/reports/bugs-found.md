@@ -543,3 +543,28 @@ pathname, which still named the startup folder after cd. It now resolves
 patterns against the shell's actual current directory. The named
 `completion-after-cd-uses-current-directory` regression enters a folder
 with spaces and checks completion of a file that exists only there.
+
+## Windows package omitted standard file utilities
+
+The ZIP shipped the shell but not basic Unix programs such as rm, cp and
+mv. Linux and macOS supplied those through PATH; a plain Windows system
+did not. Windows now includes Microsoft's native coreutils package,
+pinned to release 2026.9.3 and its published SHA-256. Licenses and notices
+are distributed with the bundle. No PATH mutation is needed.
+
+Small native launchers forward each utility's arguments directly to the
+multicall binary, without a command interpreter. Unicode and Windows
+quoting are preserved. Job objects keep terminated launchers from leaving
+utility children behind. Windows tests exercise temporary fixture files
+with spaces, wildcard removal, recursive removal, nonzero error statuses
+and a cat/head pipeline with PATH cleared. The fallback lookup regression
+also checks that the inherited PATH is preserved and takes precedence.
+
+## Lisp relative file access after cd
+
+The SBCL directory setter changed the OS directory but left Lisp's
+default pathname pointing at the startup directory. Relative Lisp file
+access could consequently write in the wrong folder. The setter now
+updates both, as it already did for session-local directory changes.
+`lisp-relative-files-follow-cd` creates a file in a temporary directory
+with spaces and verifies its actual location.

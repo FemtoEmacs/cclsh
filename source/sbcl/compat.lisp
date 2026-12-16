@@ -67,7 +67,9 @@
           (error "Not a directory: ~a" directory))
         (setf *session-directory* resolved
               *default-pathname-defaults* resolved))
-      (uiop:chdir directory))
+      (progn
+        (uiop:chdir directory)
+        (setf *default-pathname-defaults* (uiop:getcwd))))
   directory)
 
 (defun quit (&optional (status 0))

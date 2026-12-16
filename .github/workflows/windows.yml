@@ -91,6 +91,9 @@ jobs:
           gcc -O2 -Wall -Wextra windows/user-path.c `
             -o "$stage/bin/cclsh-user-path.exe" -lshell32 -ladvapi32 -luser32
           if ($LASTEXITCODE -ne 0) { throw 'PATH helper compilation failed' }
+      - name: Bundle pinned native Windows utilities
+        shell: pwsh
+        run: ./scripts/bundle-windows-coreutils.ps1
       - name: Test the compiled shell before packaging
         shell: pwsh
         run: |
@@ -138,7 +141,7 @@ jobs:
             Probe 'cclsh ls without PATH' 'builtin-marker.txt' 0 @('-c', 'ls')
             Probe 'cclsh dir without PATH' 'builtin-marker.txt' 0 @('-c', 'dir')
             Probe 'cclsh pwd without PATH' $null 0 @('-c', 'pwd')
-            $assertions = '(dolist (name (list "ls" "dir" "pwd")) (assert (eq :builtin (cclsh::command-resolve name))))'
+            $assertions = '(let ((cclsh::*bundled-program-directory* nil)) (dolist (name (list "ls" "dir" "pwd")) (assert (eq :builtin (cclsh::command-resolve name)))))'
             Probe 'user package resolves directory builtins' $null 0 @('-c', $assertions)
           } finally {
             $env:PATH = $savedPath
@@ -159,6 +162,40 @@ jobs:
           $text | Out-File -Encoding utf8 build/windows-diagnose.log
           $message = $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
           Write-Output "::error title=Windows diagnosis::$message"
+      - name: Test bundled utilities with no external PATH
+        shell: pwsh
+        run: |
+          $shell = "$env:GITHUB_WORKSPACE/build/windows/stage/bin/cclsh.exe"
+          $test = "$env:GITHUB_WORKSPACE/tests/windows-utilities.lisp".Replace('\', '/')
+          $env:PATH = ''
+          & $shell -c "(load `"$test`")"
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled Windows utilities regression failed' }
+      - name: Test utility child cleanup after termination
+        shell: pwsh
+        run: |
+          $sleep = "$env:GITHUB_WORKSPACE/build/windows/stage/bin/sleep.exe"
+          $parent = Start-Process $sleep -ArgumentList '60' -PassThru
+          $child = $null
+          try {
+            for ($attempt = 0; $attempt -lt 50 -and -not $child; $attempt++) {
+              $child = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($parent.Id)"
+              if (-not $child) { Start-Sleep -Milliseconds 100 }
+            }
+            if (-not $child) { throw 'Utility child did not start' }
+            Stop-Process -Id $parent.Id -Force
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              if (-not (Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue)) { break }
+              Start-Sleep -Milliseconds 100
+            }
+            if (Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue) {
+              throw 'Terminated launcher left a utility child running'
+            }
+          } finally {
+            if (Get-Process -Id $parent.Id -ErrorAction SilentlyContinue) {
+              Stop-Process -Id $parent.Id -Force
+            }
+          }
+          exit 0
       - name: Test Windows path completion in the user package
         shell: pwsh
         run: |
@@ -236,6 +273,10 @@ jobs:
             $script = "$env:GITHUB_WORKSPACE/tests/windows-completion.lisp".Replace('\', '/')
             & "$folder\bin\cclsh.exe" -c "(load `"$script`")"
             if ($LASTEXITCODE -ne 0) { throw 'Portable completion test failed' }
+            $utilityTest = "$env:GITHUB_WORKSPACE/tests/windows-utilities.lisp".Replace('\', '/')
+            $env:PATH = ''
+            & "$folder\bin\cclsh.exe" -c "(load `"$utilityTest`")"
+            if ($LASTEXITCODE -ne 0) { throw 'Portable utility regression failed' }
           } finally { Pop-Location }
           exit 0
       - name: Build the installer

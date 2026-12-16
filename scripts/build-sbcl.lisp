@@ -13,6 +13,7 @@
          (library (and dir
                        (or (probe-file (merge-pathnames "libcolorlisp-tree-sitter.so" dir))
                            (probe-file (merge-pathnames "../lib/cclsh/libcolorlisp-tree-sitter.so" dir))))))
+    #+win32 (setf *bundled-program-directory* (and dir (uiop:native-namestring dir)))
     (unless (or library (getenv "COLORLISP_NATIVE_LIBRARY"))
       (format *error-output* "cclsh: missing bundled syntax library beside executable or in ../lib/cclsh/~%")
       (sb-ext:exit :code 70))

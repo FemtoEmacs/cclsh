@@ -1301,9 +1301,22 @@ argument unchanged."
         when found
           return found))
 
+(defvar *bundled-program-directory* nil
+  "Optional directory of portable tools; inherited PATH takes precedence.")
+
+(defun path--bundled-program (name)
+  "Find NAME beside the portable Windows shell, without changing PATH."
+  (when (and *bundled-program-directory*
+             (notany #'path--separator-p name))
+    (find-if #'path--executable-p
+             (path--candidates
+              (path--directory-prefix *bundled-program-directory*
+                                      (ccl:native-translated-namestring
+                                       (current-directory))) name))))
+
 (defun path-search (name &key refresh)
   "Find executable NAME in PATH. If REFRESH is true, rescan stale hits and misses."
-  (let* ((path (getenv "PATH"))
+  (or (let* ((path (getenv "PATH"))
          (source (path--cache-source path)))
     (unless (equal source *path-cache-source*)
       (clrhash *path-cache*)
@@ -1316,7 +1329,8 @@ argument unchanged."
             (when (and refresh (equal source *path-command-names-source*))
               (cond (found (path-command-names-note name))
                     (cached (setf *path-command-names* nil))))
-            found)))))
+            found))))
+      (path--bundled-program name)))
 
 
 ;;; Resolution
@@ -1383,7 +1397,12 @@ argument unchanged."
    Returns (values :builtin command), (values :external path) or
    (values :unknown nil). Words containing a slash bypass builtins and
    PATH and are treated as direct file paths."
-  (cond ((find #\/ word)
+  (cond
+        #+win32
+        ((and (member word '("ls" "dir" "pwd") :test #'string-equal)
+              (path--bundled-program word))
+         (values ':external (path--bundled-program word)))
+        ((find #\/ word)
          (let ((path (ignore-errors
                        (ccl:native-translated-namestring
                         (merge-pathnames (uiop:parse-native-namestring word)

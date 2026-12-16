@@ -5,7 +5,7 @@ $version = (Get-Content (Join-Path $PSScriptRoot '../VERSION') -Raw).Trim()
 $base = "$version-windows-amd64"
 $folder = Join-Path $OutputDirectory $base
 New-Item -Force -ItemType Directory "$folder/bin" | Out-Null
-Copy-Item "$Stage/bin/cclsh.exe", "$Stage/bin/libcolorlisp-tree-sitter.so" "$folder/bin/"
+Copy-Item "$Stage/bin/*" "$folder/bin/" -Exclude cclsh-user-path.exe
 Copy-Item -Recurse "$Stage/licenses" $folder -Force
 Set-Content -Encoding ascii -LiteralPath "$folder/CCLSH.cmd" -Value @(
   '@echo off', '"%~dp0bin\cclsh.exe" %*', 'exit /b %errorlevel%'
@@ -17,7 +17,7 @@ In your Documents folder, create CCLSH. Right-click the ZIP, select
 Extract All, and Browse to that folder. Open the extracted $base folder
 and double-click CCLSH.cmd. Extract everything first; keep bin and
 licenses together with the launcher. No installation or PATH change
-is needed. SBCL and the syntax library are included.
+is needed. SBCL, the syntax library and Windows coreutils are included.
 
 For an update, close CCLSH and extract the new version into a new folder.
 Your ~/.cclshrc remains outside the application folder.

@@ -602,3 +602,44 @@
            (concatenate 'string *command-root* "moved completion/")
            "ls ./native-m" "./native-marker.txt")
    :output ""))
+
+(test-cases:deftest bundled-tools-fallback-keeps-inherited-path
+  (let* ((bundled (fixture-file "bundle tools/portable-probe"
+                               (format nil "#!/bin/sh~%printf bundled~%") t))
+         (provided (fixture-file "path tools/portable-probe"
+                                (format nil "#!/bin/sh~%printf inherited~%") t))
+         (bundle (namestring (uiop:pathname-directory-pathname bundled))))
+    (shell-case
+     (format nil "~s"
+             `(progn
+                (cclsh:setenv "PATH" "/missing-path-fixture")
+                (assert (null (cclsh::path-search "portable-probe")))
+                (let ((cclsh::*bundled-program-directory* ,bundle))
+                  (assert (equal (cclsh::path-search "portable-probe") ,bundled))
+                  (assert (member "portable-probe" (cclsh::shell-command-names)
+                                  :test #'equal)))
+                (assert (equal (cclsh:getenv "PATH") "/missing-path-fixture"))
+                (values)))
+     :output "")
+    (shell-case
+     (format nil "~s"
+             `(progn
+                (cclsh:setenv "PATH" ,(namestring (uiop:pathname-directory-pathname provided)))
+                (let ((cclsh::*bundled-program-directory* ,bundle))
+                  (assert (equal (cclsh::path-search "portable-probe") ,provided)))
+                (values)))
+     :output "")))
+
+(test-cases:deftest lisp-relative-files-follow-cd
+  (fixture-file "lisp cwd/sentinel.txt" "fixture")
+  (let ((folder (concatenate 'string *command-root* "lisp cwd/")))
+    (shell-case
+     (format nil "~s"
+             `(progn
+                (cclsh:cd ,folder)
+                (with-open-file (out "new-relative.txt" :direction :output
+                                     :if-exists :supersede)
+                  (write-line "created in the current folder" out))
+                (assert (probe-file ,(concatenate 'string folder "new-relative.txt")))
+                (values)))
+     :output "")))
