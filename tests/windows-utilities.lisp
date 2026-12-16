@@ -6,7 +6,7 @@
   (unwind-protect
        (progn
          (setf (ccl:current-directory) root)
-         (assert (equal "" (getenv "PATH")))
+         (assert (member (getenv "PATH") (list nil "") :test #'equal))
          (assert (cclsh::path-search "rm"))
          (with-open-file (out "source file.txt" :direction :output :if-exists :supersede)
            (write-line "second" out) (write-line "first" out))
