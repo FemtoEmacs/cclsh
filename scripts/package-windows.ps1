@@ -7,20 +7,43 @@ $folder = Join-Path $OutputDirectory $base
 New-Item -Force -ItemType Directory "$folder/bin" | Out-Null
 Copy-Item "$Stage/bin/*" "$folder/bin/" -Exclude cclsh-user-path.exe
 Copy-Item -Recurse "$Stage/licenses" $folder -Force
+# Include only repository files, never a developer's sandbox or results.
+$root = Split-Path $PSScriptRoot -Parent
+$files = @(git -C $root ls-files -- Lean demanding)
+if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) {
+  throw 'Could not enumerate the bundled Lean and demanding folders'
+}
+foreach ($relative in $files) {
+  $destination = Join-Path $folder $relative
+  New-Item -Force -ItemType Directory (Split-Path $destination -Parent) | Out-Null
+  Copy-Item -LiteralPath (Join-Path $root $relative) -Destination $destination -Force
+}
+
 Set-Content -Encoding ascii -LiteralPath "$folder/CCLSH.cmd" -Value @(
   '@echo off', '"%~dp0bin\cclsh.exe" %*', 'exit /b %errorlevel%'
 )
 $text = @"
 CCLSH $version - Windows x86-64 portable
 
-In your Documents folder, create CCLSH. Right-click the ZIP, select
-Extract All, and Browse to that folder. Open the extracted $base folder
-and double-click CCLSH.cmd. Extract everything first; keep bin and
-licenses together with the launcher. No installation or PATH change
-is needed. SBCL, the syntax library and Windows coreutils are included.
+1. Extract the whole ZIP into a folder you want to keep, such as
+   Documents/CCLSH. Never run CCLSH from inside the ZIP.
+2. Open the extracted folder, then bin, and double-click cclsh.exe.
+3. To create a desktop icon, right-click that cclsh.exe and choose
+   Show more options > Send to > Desktop (create shortcut).
+   Windows creates the icon immediately, without asking for a name.
+4. From now on, use that desktop icon. Keep the extracted folder in place.
 
-For an update, close CCLSH and extract the new version into a new folder.
-Your ~/.cclshrc remains outside the application folder.
+If Windows warns about a downloaded file, open that file's Properties
+and select Unblock if shown. No administrator access is needed.
+
+The Lean folder contains proofs and examples; demanding contains the
+human tests. Each folder has a README.md with its instructions.
+Lean itself is installed separately. SBCL and basic Windows file
+utilities are already included.
+
+For updates, close CCLSH, extract the new version, and create a new icon
+from its bin/cclsh.exe. Old icons may still open an older installation.
+Your ~/.cclshrc stays in your home folder, outside the application folder.
 
 Wine on Linux: extract under your Linux home, open a terminal in the
 folder containing CCLSH.cmd and run: wine cmd /c CCLSH.cmd

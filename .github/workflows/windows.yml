@@ -256,6 +256,16 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $testRoot
           $folder = "$testRoot\$version-windows-amd64"
           $launcher = "$folder\CCLSH.cmd"
+          foreach ($relative in @(git ls-files -- Lean demanding)) {
+            $copy = Join-Path $folder $relative
+            if (-not (Test-Path -LiteralPath $copy -PathType Leaf)) {
+              throw "Portable ZIP is missing $relative"
+            }
+            $expected = (Get-FileHash -LiteralPath $relative -Algorithm SHA256).Hash
+            $actual = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw "Portable ZIP changed $relative" }
+          }
+
           Push-Location $env:RUNNER_TEMP
           try {
             $actual = & $launcher --version 2>&1 | Out-String

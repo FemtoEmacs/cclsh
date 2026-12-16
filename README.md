@@ -51,55 +51,72 @@ ad-hoc signed rather than Apple-notarized; a downloaded copy may need
 approval in macOS System Settings → Privacy & Security. Building locally
 with the commands below also creates the application.
 
-## Windows portable ZIP — version sbcl-sh-1.26
+## Install CCLSH on Windows — sbcl-sh-1.26
 
-[Download CCLSH sbcl-sh-1.26 — Windows x86-64 ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.26/sbcl-sh-1.26-windows-amd64-portable.zip)
+[Download CCLSH 1.26 for Windows](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.26/sbcl-sh-1.26-windows-amd64-portable.zip)
 
-1. Download the ZIP. In File Explorer, open your **Documents** folder
-   and create a folder called **CCLSH**. This is inside your own Windows
-   account; no particular user name is required.
-2. Right-click the downloaded ZIP and choose **Extract All**. Use
-   **Browse** to select the CCLSH folder you just created, then extract.
-3. Open the extracted folders until you see **CCLSH.cmd**, **bin** and
-   **licenses** together. Double-click **CCLSH.cmd** to start.
+Do these steps once:
 
-The extracted folder is named `sbcl-sh-1.26-windows-amd64`. Close older
-CCLSH windows and start this folder's launcher. At the prompt, enter
-`(list cclsh:*cclsh-version* cclsh:*cclsh-build-commit*)` to verify that
-you are running `sbcl-sh-1.26`.
+1. **Download** the ZIP using the link above.
+2. **Unblock it:** right-click the downloaded ZIP, choose **Properties**,
+   and look at the bottom of the **General** page. If **Unblock** is
+   shown, check it and click **Apply**, then **OK**.
+3. **Unzip it:** right-click the ZIP and choose **Extract All**. Choose
+   a folder where you want to keep CCLSH, for example **Documents/CCLSH**.
+4. **Open it:** open the extracted **sbcl-sh-1.26-windows-amd64** folder,
+   then **bin**, and double-click **cclsh.exe**. The shell is ready.
+5. **Make a desktop icon:** right-click that same **cclsh.exe** and choose
+   **Show more options → Send to → Desktop (create shortcut)**. Windows
+   creates the icon immediately; it does not ask for a name.
 
-Extract the whole archive before starting CCLSH. Keep its files together;
-opening the launcher inside the compressed ZIP will not work. The ZIP
-includes SBCL and the syntax library. It needs no administrator rights,
-installation or PATH changes. To update, close CCLSH and extract the new
-ZIP into a new folder; your `~/.cclshrc` remains outside that folder.
+**From now on, open CCLSH with that desktop icon.** Keep the extracted
+folder where it is: the icon points to it. To rename the icon to
+**CCLSH**, select it and press **F2**.
 
-On Linux with Wine, extract the whole ZIP into a folder in your Linux
-home directory. Open a terminal in the extracted folder containing
-`CCLSH.cmd`, then run `wine cmd /c CCLSH.cmd`.
+No Lisp installation, administrator access, or configuration file is
+needed to run the shell. Commands such as `ls`, `pwd`, `rm`, `cp`, and
+`mv` are included.
 
-The Windows ZIP includes native file utilities: `rm`, `cp`, `mv`,
-`mkdir`, `rmdir`, `cat`, `grep`, `head`, `tail`, `wc`, and more. They are
-provided by Microsoft's coreutils package; no separate installation is
-needed. Your inherited PATH is preserved. Missing utilities are found
-beside CCLSH, and its Windows `ls`, `dir` and `pwd` support the bundled
-tools' options. Use each command's `--help` for its flags.
+The extracted folder contains:
 
-For example, `rm old-file.zip` removes a file; `rm -r old-folder` removes
-a directory and its contents. Wildcards such as `rm old-build*` expand
-to matching names in the current directory.
+- **bin:** CCLSH and its bundled commands.
+- **Lean:** the Lean models, proofs, Lisp examples, and their instructions.
+- **demanding:** the tests for a person to run and their instructions.
+- **licenses:** the bundled software licenses.
+- **CCLSH.cmd:** another way to start the same shell.
+
+Lean itself is installed separately; see the instructions below.
+
+### Updating or removing an older copy
+
+Close the old CCLSH before extracting an update. Create a new desktop
+icon from the new version's **bin/cclsh.exe**, as above. An old icon or
+Start-menu entry may still open the old version; extracting a ZIP does
+not update those entries.
+
+To remove an old ZIP version, delete its extracted folder and its
+shortcuts. If you installed an older version with **Setup.exe**, remove
+it through **Settings → Apps → Installed apps → CCLSH → Uninstall**.
+Keep your home-folder **.cclshrc**, if you have one: it holds your settings.
+
+If Windows still asks whether to run a downloaded file, right-click
+**bin/cclsh.exe**, open **Properties**, and select **Unblock** if shown.
+This is a setting for that downloaded file, not a request to run CCLSH
+as administrator.
+
+### Windows Terminal and Wine
 
 In Windows Terminal, `(tab)` opens a CCLSH tab, `(ntab)` selects the next,
 `(ptab)` selects the previous, and `(xtab)` exits the current shell.
-Wine's basic input mode retains prompt colours but does not provide
-CCLSH's interactive completion; native Windows uses the full editor.
 Use forward slashes in shell paths, such as `C:/Users/your-name/notes`.
 TAB completes relative paths and paths containing spaces.
 
-Defender reported `Trojan:Win32/Wacatac.B!ml` for the original 1.23 NSIS
-installer. That investigation remains open; keep normal antivirus
-protection enabled. Scan reports and checksums are in release Assets.
-See [Windows details](windows/README.md) for platform differences.
+On Linux with Wine, open a terminal in the extracted folder containing
+**CCLSH.cmd** and run `wine cmd /c CCLSH.cmd`. Wine's basic input mode
+retains prompt colours but does not provide interactive completion.
+
+See [Windows details](windows/README.md) for platform differences and
+antivirus information.
 
 ### Lean and .cclshrc on Windows
 
