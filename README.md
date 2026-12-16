@@ -101,6 +101,86 @@ installer. That investigation remains open; keep normal antivirus
 protection enabled. Scan reports and checksums are in release Assets.
 See [Windows details](windows/README.md) for platform differences.
 
+### Lean and .cclshrc on Windows
+
+CCLSH inherits PATH from the process that starts it. It does not read
+PowerShell's profile. If PowerShell finds Lean but CCLSH does not, check
+its location before installing anything again. In **PowerShell**, run:
+
+```powershell
+(Get-Command lean.exe).Source
+```
+
+With Elan, this normally prints
+`C:\Users\your-name\.elan\bin\lean.exe`. Elan manages Lean versions
+and supplies the `lean` and `lake` commands.
+
+If Lean is not installed, follow the
+[official Windows instructions](https://lean-lang.org/install/manual/).
+In **PowerShell**, download and run the Elan installer:
+
+```powershell
+curl.exe -L -o elan-init.ps1 https://elan.lean-lang.org/elan-init.ps1
+powershell.exe -ExecutionPolicy Bypass -File .\elan-init.ps1
+```
+
+Accept the default installation. Open a new PowerShell window and run:
+
+```powershell
+elan default leanprover/lean4:stable
+lean --version
+```
+
+To configure CCLSH, run this in **PowerShell**:
+
+```powershell
+notepad "$HOME\.cclshrc"
+```
+
+Allow Notepad to create the file if it is missing. Save it as
+`.cclshrc`, without a `.txt` suffix, in your Windows home folder.
+Keep any settings already in the file. Add the following Lisp forms
+for an ordinary Elan installation:
+
+```lisp
+(in-package #:cclsh-user)
+
+;; Add this user's Elan folder while keeping the inherited PATH.
+(let ((bin (namestring
+            (merge-pathnames ".elan/bin/"
+                             (user-homedir-pathname)))))
+  (setenv "PATH"
+          (concatenate 'string bin ";"
+                       (or (getenv "PATH") ""))))
+```
+
+This uses the current user's home folder; no user name is hard-coded.
+If PowerShell reported another location, use its containing folder
+instead. For example, for `D:\Tools\Lean\bin\lean.exe`, use this
+alternative:
+
+```lisp
+(in-package #:cclsh-user)
+
+(setenv "PATH"
+        (concatenate 'string "D:/Tools/Lean/bin;"
+                     (or (getenv "PATH") "")))
+```
+
+Use forward slashes inside Lisp path strings and semicolons between
+Windows PATH folders. Add the folder containing `lean.exe`, not the
+executable itself. Use one of the two examples above.
+
+Restart CCLSH, then run:
+
+```text
+lean --version
+lake --version
+```
+
+CCLSH loads `.cclshrc` when an interactive session starts. No rebuild,
+VS Code installation, or change to the system-wide PATH is required.
+
 ## Using CCLSH-USER
 
 Open the **CCLSH** application. Its prompt looks like this:
