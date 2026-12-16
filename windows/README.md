@@ -1,10 +1,13 @@
 # CCLSH for Windows
 
-[Download CCLSH sbcl-sh-1.23 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-Setup.exe)
+[Download CCLSH sbcl-sh-1.25 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.25/sbcl-sh-1.25-windows-amd64-portable.zip)
 
-Run `sbcl-sh-1.23-windows-amd64-Setup.exe`, then open **CCLSH** from the
-Start menu. SBCL and the required libraries are included. You do not
-need make, a compiler, MSYS2 or Cygwin.
+Extract the whole ZIP and open the folder named
+`sbcl-sh-1.25-windows-amd64`. Double-click **CCLSH.cmd** there.
+SBCL and the syntax library are included. No installer or PATH change
+is needed. Close older CCLSH windows before testing this version.
+
+The optional Setup.exe is also built and tested by the workflow.
 
 ## What the installer does
 
@@ -103,7 +106,7 @@ Run `cclsh --version` to see the source commit of the installed build.
 
 ## Portable package for testing
 
-[CCLSH sbcl-sh-1.23 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-completion-portable.zip)
+[CCLSH sbcl-sh-1.25 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.25/sbcl-sh-1.25-windows-amd64-portable.zip)
 
 In your own Windows account, open Documents and create a folder called
 CCLSH. Right-click the downloaded ZIP, choose Extract All, and use Browse

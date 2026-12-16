@@ -209,6 +209,35 @@ jobs:
             }
           } finally { Pop-Location }
           exit 0
+      - name: Package and test the versioned portable ZIP
+        shell: pwsh
+        run: |
+          & ./scripts/package-windows.ps1
+          $version = (Get-Content VERSION -Raw).Trim()
+          $zip = "build/windows/$version-windows-amd64-portable.zip"
+          $testRoot = "$env:RUNNER_TEMP\CCLSH portable test"
+          Expand-Archive -LiteralPath $zip -DestinationPath $testRoot
+          $folder = "$testRoot\$version-windows-amd64"
+          $launcher = "$folder\CCLSH.cmd"
+          Push-Location $env:RUNNER_TEMP
+          try {
+            $actual = & $launcher --version 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0 -or $actual -notmatch [regex]::Escape($version)) {
+              throw "Wrong portable version: $actual"
+            }
+            $actual = & $launcher -c '(+ 40 2)' 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0 -or $actual.Trim() -ne '42') {
+              throw "Portable Lisp command failed: $actual"
+            }
+            foreach ($name in @('ls', 'dir', 'pwd')) {
+              $actual = & $launcher -c $name 2>&1 | Out-String
+              if ($LASTEXITCODE -ne 0) { throw "Portable $name failed: $actual" }
+            }
+            $script = "$env:GITHUB_WORKSPACE/tests/windows-completion.lisp".Replace('\', '/')
+            & "$folder\bin\cclsh.exe" -c "(load `"$script`")"
+            if ($LASTEXITCODE -ne 0) { throw 'Portable completion test failed' }
+          } finally { Pop-Location }
+          exit 0
       - name: Build the installer
         shell: pwsh
         run: |
@@ -266,6 +295,8 @@ jobs:
           path: |
             build/windows/*-windows-amd64-Setup.exe
             build/windows/SHA256SUMS
+            build/windows/*-portable.zip
+            build/windows/*-portable.sha256
           if-no-files-found: error
           retention-days: 30
       - name: Upload build logs after a failure

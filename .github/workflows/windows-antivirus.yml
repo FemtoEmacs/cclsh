@@ -5,7 +5,7 @@ on:
       tag:
         description: Published release to inspect
         required: true
-        default: sbcl-sh-1.23
+        default: sbcl-sh-1.25
 permissions:
   contents: read
 jobs:
