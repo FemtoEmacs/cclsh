@@ -78,8 +78,9 @@ The Windows runner compiled the shell and passed version, Lisp, builtin,
 external-command and exit-status checks. It also installed the package,
 ran the installed shell, uninstalled it and verified PATH restoration.
 This build uses the Windows console. In Windows Terminal, `(tab)` opens
-another CCLSH tab and `(xtab)` exits the current shell. Ctrl-Tab and
-Ctrl-Shift-Tab switch tabs. Windows Terminal's `wt.exe` must be on PATH.
+another CCLSH tab, `(ntab)` selects the next tab, `(ptab)` selects the
+previous tab, and `(xtab)` exits the current shell. Windows Terminal's
+`wt.exe` must be on PATH.
 CCLSH's separate graphical frontend is not included.
 
 ## Wine and basic console mode

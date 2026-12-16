@@ -4,8 +4,8 @@
   Both list files and directories without additional Unix utilities.
 - Added builtin `pwd`, including when PATH is empty.
 - `(tab)` opens another CCLSH session in Windows Terminal, keeping the
-  current directory. `(xtab)` exits the current shell. Ctrl-Tab and
-  Ctrl-Shift-Tab switch tabs; `wt.exe` must be available on PATH.
+  current directory. `(ntab)` and `(ptab)` switch to the next and previous
+  tabs. `(xtab)` exits the current shell. `wt.exe` must be on PATH.
 - Wine uses basic console line input to avoid broken per-key redraw.
   `CCLSH_CONSOLE=vt` requests the full editor; basic mode uses the
   console's own editing and does not provide CCLSH completion.

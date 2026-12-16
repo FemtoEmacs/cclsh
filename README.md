@@ -61,8 +61,8 @@ to your user PATH. New Command Prompt and PowerShell windows can run it.
 SBCL and the required libraries are included.
 
 This version opens in the Windows console. In Windows Terminal, `(tab)`
-opens a CCLSH tab and `(xtab)` exits the current shell. Ctrl-Tab switches
-tabs. CCLSH's independent graphical frontend is not included on Windows.
+opens a CCLSH tab, `(ntab)` selects the next tab, `(ptab)` selects the
+previous tab, and `(xtab)` exits the current shell. CCLSH's independent graphical frontend is not included on Windows.
 See [Windows details](windows/README.md) for platform differences.
 
 ## Using CCLSH-USER

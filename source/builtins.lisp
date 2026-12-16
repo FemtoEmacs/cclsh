@@ -337,29 +337,31 @@
 ;;; the graphical frontends consume it instead of displaying it as a title.
 (defvar *terminal-tab-serial* 0)
 
-(defun terminal-windows-tab-arguments (executable directory)
-  "Arguments that open this shell in a new Windows Terminal tab."
-  (list "-w" "0" "new-tab" "--title" "CCLSH"
-        "--startingDirectory" directory executable))
+(defun terminal-windows-tab-arguments (executable directory &optional (action "tab"))
+  "Arguments for the Windows Terminal action, preserving path boundaries."
+  (cond ((string= action "tab")
+         (list "-w" "0" "new-tab" "--title" "CCLSH"
+               "--startingDirectory" directory executable))
+        ((string= action "ntab") (list "-w" "0" "focus-tab" "--next"))
+        ((string= action "ptab") (list "-w" "0" "focus-tab" "--previous"))
+        (t (error "Unknown Windows Terminal action: ~a" action))))
 
 #+win32
 (defun terminal-windows-tab-action (action)
-  "Open a Windows Terminal tab or exit the shell in the current tab."
-  (cond ((string= action "xtab")
-         (shell-quit 0))
-        ((string= action "tab")
-         (let ((program (path-search "wt.exe" :refresh t)))
-           (unless program
-             (error "Opening tabs requires Windows Terminal (wt.exe) on PATH."))
-           (let* ((arguments (terminal-windows-tab-arguments
-                              (uiop:native-namestring sb-ext:*runtime-pathname*)
-                              (uiop:native-namestring (current-directory))))
-                  (child (ccl:run-program program arguments :wait t
-                                          :output *standard-output*
-                                          :error *error-output*)))
-             (unless (eql 0 (sb-ext:process-exit-code child))
-               (error "Windows Terminal could not open a CCLSH tab.")))))
-        (t (error "Use Ctrl-Tab or Ctrl-Shift-Tab to switch Windows Terminal tabs.")))
+  "Control Windows Terminal tabs; closing a tab exits its shell."
+  (when (string= action "xtab")
+    (shell-quit 0))
+  (let ((program (path-search "wt.exe" :refresh t)))
+    (unless program
+      (error "Tab commands require Windows Terminal (wt.exe) on PATH."))
+    (let* ((arguments (terminal-windows-tab-arguments
+                       (uiop:native-namestring sb-ext:*runtime-pathname*)
+                       (uiop:native-namestring (current-directory)) action))
+           (child (ccl:run-program program arguments :wait t
+                                   :output *standard-output*
+                                   :error *error-output*)))
+      (unless (eql 0 (sb-ext:process-exit-code child))
+        (error "Windows Terminal could not perform ~a." action))))
   (values))
 
 (defun terminal-tab-action (action)

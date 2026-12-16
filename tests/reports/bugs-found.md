@@ -503,7 +503,7 @@ all three commands from the installed executable outside the repository.
 
 The Windows console package did not handle `(tab)`. It now launches the
 same executable in a Windows Terminal tab, preserving the directory.
-`(xtab)` exits the shell in the current tab. Ctrl-Tab and Ctrl-Shift-Tab
-switch Windows Terminal tabs; `(ntab)` and `(ptab)` explain those keys.
+`(xtab)` exits the shell in the current tab. `(ntab)` and `(ptab)` select
+the next and previous Windows Terminal tabs through `wt.exe`.
 The launch-argument regression covers paths with spaces. Windows builds
 also embed their source commit in `--version` to identify revised builds.

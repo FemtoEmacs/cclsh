@@ -182,6 +182,20 @@ jobs:
             if (($actual -join "`n") -cne ($expected -join "`n")) {
               throw "Tab arguments differ: $($actual -join '|')"
             }
+            foreach ($case in @(@('ntab', '--next'), @('ptab', '--previous'))) {
+              & $cclsh -c "($($case[0]))"
+              if ($LASTEXITCODE -ne 0) { throw "$($case[0]) failed" }
+              $actual = @(Get-Content $env:CCLSH_TAB_TEST_LOG)
+              $expected = @('-w', '0', 'focus-tab', $case[1])
+              if (($actual -join "`n") -cne ($expected -join "`n")) {
+                throw "$($case[0]) arguments differ: $($actual -join '|')"
+              }
+            }
+            Remove-Item $env:CCLSH_TAB_TEST_LOG
+            & $cclsh -c '(xtab)'
+            if ($LASTEXITCODE -ne 0 -or (Test-Path $env:CCLSH_TAB_TEST_LOG)) {
+              throw 'xtab did not exit the current shell cleanly'
+            }
           } finally { Pop-Location }
           exit 0
       - name: Build the installer

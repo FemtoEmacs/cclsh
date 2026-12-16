@@ -576,3 +576,9 @@
      "C:\\Users\\A Person\\notes" "C:\\Programs\\CCLSH App\\cclsh.exe")
    (cclsh::terminal-windows-tab-arguments
     "C:\\Programs\\CCLSH App\\cclsh.exe" "C:\\Users\\A Person\\notes")))
+
+(test-cases:deftest windows-next-and-previous-tab-arguments
+  (test-cases:check-equal '("-w" "0" "focus-tab" "--next")
+    (cclsh::terminal-windows-tab-arguments "shell.exe" "C:/" "ntab"))
+  (test-cases:check-equal '("-w" "0" "focus-tab" "--previous")
+    (cclsh::terminal-windows-tab-arguments "shell.exe" "C:/" "ptab")))
