@@ -396,3 +396,14 @@ home; - goes to OLDPWD; an existing directory is used directly."
 (defcommand dir (&rest paths)
   "List files and folders. Accepts directory or file names."
   (apply #'directory-listing paths))
+
+(defcommand shell-pwd ()
+  "Print the current working directory without an external program."
+  (let* ((path (current-directory))
+         (text (uiop:native-namestring path)))
+    (format t "~a~%"
+            (if (equal (pathname-directory path) '(:absolute))
+                text
+                (string-right-trim '(#\/ #\\) text))))
+  0)
+(command-register-name "pwd" 'shell-pwd)

@@ -1,8 +1,8 @@
 # CCLSH for Windows
 
-[Download CCLSH sbcl-sh-1.22 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.22/sbcl-sh-1.22-windows-amd64-Setup.exe)
+[Download CCLSH sbcl-sh-1.23 — Windows x86-64 installer](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.23/sbcl-sh-1.23-windows-amd64-Setup.exe)
 
-Run `sbcl-sh-1.22-windows-amd64-Setup.exe`, then open **CCLSH** from the
+Run `sbcl-sh-1.23-windows-amd64-Setup.exe`, then open **CCLSH** from the
 Start menu. SBCL and the required libraries are included. You do not
 need make, a compiler, MSYS2 or Cygwin.
 
@@ -77,8 +77,10 @@ program in PATH, such as the one of Git for Windows.
 The Windows runner compiled the shell and passed version, Lisp, builtin,
 external-command and exit-status checks. It also installed the package,
 ran the installed shell, uninstalled it and verified PATH restoration.
-This build uses the Windows console; the separate graphical frontend
-and tabs are not yet included.
+This build uses the Windows console. In Windows Terminal, `(tab)` opens
+another CCLSH tab and `(xtab)` exits the current shell. Ctrl-Tab and
+Ctrl-Shift-Tab switch tabs. Windows Terminal's `wt.exe` must be on PATH.
+CCLSH's separate graphical frontend is not included.
 
 ## Wine and basic console mode
 
@@ -93,3 +95,6 @@ Set `CCLSH_CONSOLE=vt` to try the full line editor under Wine.
 `ls` and `dir` list files and folders without additional programs. Both
 accept file or directory names, including quoted names with spaces.
 They do not implement Unix ls flags or cmd dir switches.
+
+`pwd` prints the working directory without an external program.
+Run `cclsh --version` to see the source commit of the installed build.

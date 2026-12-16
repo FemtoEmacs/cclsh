@@ -120,8 +120,24 @@ jobs:
             @('-c', 'cmd /d /c echo cclsh-runs-programs')
           # The exit status of an external program.
           Probe 'cclsh -c cmd exit 7' $null 7 @('-c', 'cmd /d /c exit 7')
-          Probe 'cclsh ls' $null 0 @('-c', 'ls')
-          Probe 'cclsh dir' $null 0 @('-c', 'dir')
+          # Clear PATH: runner utilities must not mask missing shell builtins.
+          $savedPath = $env:PATH
+          $fixture = "$env:RUNNER_TEMP\cclsh listing fixture"
+          New-Item -Force -ItemType Directory $fixture | Out-Null
+          Set-Content -NoNewline "$fixture\builtin-marker.txt" 'fixture'
+          Push-Location $fixture
+          $cclsh = "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
+          try {
+            $env:PATH = ''
+            Probe 'cclsh ls without PATH' 'builtin-marker.txt' 0 @('-c', 'ls')
+            Probe 'cclsh dir without PATH' 'builtin-marker.txt' 0 @('-c', 'dir')
+            Probe 'cclsh pwd without PATH' $null 0 @('-c', 'pwd')
+            $assertions = '(dolist (name (list "ls" "dir" "pwd")) (assert (eq :builtin (cclsh::command-resolve name))))'
+            Probe 'user package resolves directory builtins' $null 0 @('-c', $assertions)
+          } finally {
+            $env:PATH = $savedPath
+            Pop-Location
+          }
           if ($failed -gt 0) { throw "$failed shell tests failed" }
           # The last probe intentionally exits 7; all assertions passed.
           exit 0
@@ -146,6 +162,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Interactive console regression failed' }
           & build/windows-console.exe "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe" basic
           if ($LASTEXITCODE -ne 0) { throw 'Basic console regression failed' }
+      - name: Test Windows Terminal tab launch arguments
+        shell: pwsh
+        run: |
+          $fixture = "$env:RUNNER_TEMP\cclsh tab test"
+          New-Item -Force -ItemType Directory $fixture | Out-Null
+          gcc -O2 -Wall -Wextra tests/windows-tab-launch.c -o "$fixture\wt.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Tab launcher fixture compilation failed' }
+          $env:CCLSH_TAB_TEST_LOG = "$fixture\arguments.txt"
+          $cclsh = "$env:GITHUB_WORKSPACE\build\windows\stage\bin\cclsh.exe"
+          $env:PATH = $fixture
+          Push-Location $fixture
+          try {
+            & $cclsh -c '(tab)'
+            if ($LASTEXITCODE -ne 0) { throw 'tab command failed' }
+            $actual = @(Get-Content $env:CCLSH_TAB_TEST_LOG)
+            $expected = @('-w', '0', 'new-tab', '--title', 'CCLSH',
+                          '--startingDirectory', "$fixture\", $cclsh)
+            if (($actual -join "`n") -cne ($expected -join "`n")) {
+              throw "Tab arguments differ: $($actual -join '|')"
+            }
+          } finally { Pop-Location }
+          exit 0
       - name: Build the installer
         shell: pwsh
         run: |
@@ -181,6 +219,14 @@ jobs:
               Write-Host $version
               $answer = & cmd.exe /d /c cclsh -c "(+ 40 2)" 2>&1
               if ("$answer".Trim() -ne '42') { throw "Installed cclsh answered '$answer'" }
+              $env:PATH = ''
+              $installed = "$dest\bin\cclsh.exe"
+              foreach ($name in @('ls', 'dir', 'pwd')) {
+                $result = & $installed -c $name 2>&1 | Out-String
+                if ($LASTEXITCODE -ne 0 -or $result -match 'command not found') {
+                  throw "Installed $name failed: $result"
+                }
+              }
             } finally { Pop-Location }
           } finally {
             $uninstall = Start-Process "$dest\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru

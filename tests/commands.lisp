@@ -565,3 +565,13 @@
               :contains "visible.txt")
   (shell-case "(cclsh::directory-listing \"missing-listing-folder\")"
               :error-contains "No such file or directory"))
+
+(command-test pwd-without-external-program ("shell-pwd")
+  (shell-case (format nil "(setenv \"PATH\" \"\")~%pwd") :contains (string-right-trim "/" *command-root*)))
+
+(test-cases:deftest windows-tab-launch-preserves-argument-boundaries
+  (test-cases:check-equal
+   '("-w" "0" "new-tab" "--title" "CCLSH" "--startingDirectory"
+     "C:\\Users\\A Person\\notes" "C:\\Programs\\CCLSH App\\cclsh.exe")
+   (cclsh::terminal-windows-tab-arguments
+    "C:\\Programs\\CCLSH App\\cclsh.exe" "C:\\Users\\A Person\\notes")))

@@ -337,7 +337,35 @@
 ;;; the graphical frontends consume it instead of displaying it as a title.
 (defvar *terminal-tab-serial* 0)
 
+(defun terminal-windows-tab-arguments (executable directory)
+  "Arguments that open this shell in a new Windows Terminal tab."
+  (list "-w" "0" "new-tab" "--title" "CCLSH"
+        "--startingDirectory" directory executable))
+
+#+win32
+(defun terminal-windows-tab-action (action)
+  "Open a Windows Terminal tab or exit the shell in the current tab."
+  (cond ((string= action "xtab")
+         (shell-quit 0))
+        ((string= action "tab")
+         (let ((program (path-search "wt.exe" :refresh t)))
+           (unless program
+             (error "Opening tabs requires Windows Terminal (wt.exe) on PATH."))
+           (let* ((arguments (terminal-windows-tab-arguments
+                              (uiop:native-namestring sb-ext:*runtime-pathname*)
+                              (uiop:native-namestring (current-directory))))
+                  (child (ccl:run-program program arguments :wait t
+                                          :output *standard-output*
+                                          :error *error-output*)))
+             (unless (eql 0 (sb-ext:process-exit-code child))
+               (error "Windows Terminal could not open a CCLSH tab.")))))
+        (t (error "Use Ctrl-Tab or Ctrl-Shift-Tab to switch Windows Terminal tabs.")))
+  (values))
+
 (defun terminal-tab-action (action)
+  #+win32
+  (unless (equal (getenv "TERM_PROGRAM") "CCLSH")
+    (return-from terminal-tab-action (terminal-windows-tab-action action)))
   (unless (equal (getenv "TERM_PROGRAM") "CCLSH")
     (error "Tab commands require the CCLSH terminal application."))
   (format t "~c]2;CCLSH:~a:~d~c" #\Escape action (incf *terminal-tab-serial*) (code-char 7))

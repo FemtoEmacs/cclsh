@@ -29,6 +29,12 @@
                                 (uiop:read-file-string
                                  (merge-pathnames "build/lean-dir" cl-user::*cclsh-root*))))))
         (and text (plusp (length text)) (string-right-trim "/" text))))
+(setf *cclsh-build-commit*
+      (or (uiop:getenv "GITHUB_SHA")
+          (ignore-errors
+            (string-trim '(#\Space #\Newline #\Return)
+                         (uiop:run-program '("git" "rev-parse" "--short=12" "HEAD")
+                                           :output :string)))))
 (setf *default-pathname-defaults* #P"./")
 (ensure-directories-exist (merge-pathnames "build/cclsh.new" cl-user::*cclsh-root*))
 (sb-ext:save-lisp-and-die

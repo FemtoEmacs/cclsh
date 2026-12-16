@@ -99,6 +99,9 @@
            #:all
            #:any
            #:*last-status*
+           #+win32 #:ls
+           #+win32 #:dir
+           #:shell-pwd
            #:cd
            #:directory-change-hook-add
            #:directory-change-hook-remove
