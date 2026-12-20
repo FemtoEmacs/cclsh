@@ -28,6 +28,56 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
       candidate
       (concatenate 'string candidate " ")))
 
+;;; Key logging for the backdoor
+
+(defvar *line-editor-keys* nil
+  "When a string with a fill pointer, every character the line
+   editor reads is appended to it. The backdoor sets it, so a
+   recording shows the keys that produced each line.")
+
+(defclass line-editor--logging-stream
+    (trivial-gray-streams:fundamental-character-input-stream)
+  ((base :initarg :base :reader line-editor--logging-base))
+  (:documentation "An input stream that logs what it delivers."))
+
+(defun line-editor--log-key (character)
+  "Append CHARACTER to *LINE-EDITOR-KEYS* and return it."
+  (when (and (characterp character) *line-editor-keys*)
+    (vector-push-extend character *line-editor-keys*))
+  character)
+
+(defmethod trivial-gray-streams:stream-read-char
+    ((stream line-editor--logging-stream))
+  (line-editor--log-key
+   (read-char (line-editor--logging-base stream) nil :eof)))
+
+(defmethod trivial-gray-streams:stream-read-char-no-hang
+    ((stream line-editor--logging-stream))
+  (line-editor--log-key
+   (read-char-no-hang (line-editor--logging-base stream) nil :eof)))
+
+(defmethod trivial-gray-streams:stream-unread-char
+    ((stream line-editor--logging-stream) character)
+  ;; The editor will read CHARACTER again; log it only once.
+  (when (and *line-editor-keys* (plusp (fill-pointer *line-editor-keys*)))
+    (vector-pop *line-editor-keys*))
+  (unread-char character (line-editor--logging-base stream)))
+
+(defmethod trivial-gray-streams:stream-listen
+    ((stream line-editor--logging-stream))
+  (listen (line-editor--logging-base stream)))
+
+(defmethod trivial-gray-streams:stream-clear-input
+    ((stream line-editor--logging-stream))
+  (clear-input (line-editor--logging-base stream)))
+
+(defun line-editor--input-stream ()
+  "The editor's input stream, logged while the backdoor records."
+  (let ((base (terminal-line-input-stream)))
+    (if *line-editor-keys*
+        (make-instance 'line-editor--logging-stream :base base)
+        base)))
+
 (defun edit-line (prompt &key (history *history*) semantic-prompt-p)
   "Edit one shell input line under PROMPT.
    Return the line and a result kind of :LINE, :ABORT or :EOF."
@@ -36,7 +86,7 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
    prompt
    :history history
    :history-match-function #'history-search-match-p
-   :input-stream (terminal-line-input-stream)
+   :input-stream (line-editor--input-stream)
    :terminal-size-function #'terminal-size
    :raw-mode-function #'terminal-raw
    :restore-function #'terminal-restore

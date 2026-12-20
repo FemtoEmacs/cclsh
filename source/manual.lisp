@@ -44,6 +44,15 @@ PATH lookups are cached for highlighting, but execution retries a
 cached miss with a fresh scan, so freshly installed programs work
 immediately. rehash drops all caches.")
 
+    ("windows" "open applications and files on Windows"
+     "Run these commands at the CCLSH prompt on Windows:
+
+      cmd.exe /c start winword
+      cmd.exe /c start tutorial.docx
+
+    The first starts Microsoft Word if it is installed. The second opens an
+    existing file in the application Windows associates with it.")
+
     ("expansion" "words, quoting, variables and globs"
      "Command lines split on whitespace. In bare words:
 
@@ -362,8 +371,8 @@ load nor write history. Multi-line entries recall with their original
 newlines. With text entered, Up searches entries containing that complete
 draft using smart case; Down walks newer matches and restores the draft after
 the newest. Empty input traverses all history. The newest entry beginning with
-current input is offered separately as a dim suggestion; Right or C-f accepts
-it. Writes keep the cclsh
+current input is offered separately as a dim suggestion; Right or C-f takes
+its next character, and Tab or End takes all of it. Writes keep the cclsh
 configuration directory mode at 0700 and the history file at 0600.")
 
     ("backdoor" "recording a session to hunt bugs"

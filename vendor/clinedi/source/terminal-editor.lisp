@@ -33,6 +33,17 @@
                   (subseq text end))
      :cursor (+ start (length replacement)))))
 
+;; Completion inside a word replaces the word's tail too, so the old
+;; tail is not left after the candidate.
+(defun terminal-editor--word-end (text cursor)
+  "Return the end of the word that contains CURSOR in TEXT."
+  (declare (type string text) (type fixnum cursor))
+  (or (position-if (lambda (char)
+                     (member char '(#\Space #\Tab #\Newline #\( #\)
+                                    #\" #\' #\` #\; #\| #\& #\< #\>)))
+                   text :start cursor)
+      (length text)))
+
 (defclass terminal-completion-candidate ()
   ((value
     :initarg :value
@@ -71,7 +82,7 @@
     :initarg :replacement-end
     :reader terminal-completion-session-replacement-end
     :type integer
-    :documentation "Original cursor and exclusive replacement end index.")
+    :documentation "Exclusive end of the replaced word.")
    (accept-function
     :initarg :accept-function
     :reader terminal-completion-session-accept-function
@@ -273,8 +284,9 @@
     (write-char (code-char 7) stream)
     (force-output stream)
     (return-from terminal-editor--complete nil))
-  (let ((text (line-editor-text editor))
-        (cursor (line-editor-cursor editor)))
+  (let* ((text (line-editor-text editor))
+         (cursor (line-editor-cursor editor))
+         (end (terminal-editor--word-end text cursor)))
     (multiple-value-bind (start candidates displays)
         (funcall completion-function text cursor)
       (cond ((or (null candidates)
@@ -289,17 +301,17 @@
                     (replacement
                       (funcall completion-accept-function candidate)))
                (terminal-editor--replace-range
-                editor start cursor replacement)
+                editor start end replacement)
                nil))
             (t
              (let* ((common (funcall common-prefix-function candidates))
                     (prefix-length (- cursor start)))
                (if (> (length common) prefix-length)
                    (progn
-                     (terminal-editor--replace-range editor start cursor common)
+                     (terminal-editor--replace-range editor start end common)
                      nil)
                    (terminal-completion--make-session
-                    editor start cursor candidates displays
+                    editor start end candidates displays
                     completion-accept-function completion-arrangement))))))))
 
 (defun terminal-editor--finish
@@ -423,6 +435,9 @@ prints the final prompt line and uses ordinary READ-LINE."
             (rendered-text "")
             (rendered-cursor 0)
             (completion nil)
+            ;; False right after an erase, so the gray suggestion
+            ;; does not bring back the text just erased.
+            (suggest-p t)
             (raw-p nil))
         (write-display preamble :stream output-stream)
         (unwind-protect
@@ -553,7 +568,7 @@ prints the final prompt line and uses ordinary READ-LINE."
                  (loop
                    (refresh-terminal-size)
                    (let* ((suggestion
-                            (and (null completion)
+                            (and (null completion) suggest-p
                                  (terminal-editor--suggestion
                                   editor suggestion-function)))
                           (suffix
@@ -594,6 +609,12 @@ prints the final prompt line and uses ordinary READ-LINE."
                               (let ((command
                                       (line-editor-command-for-event
                                        editor event)))
+                                (setf suggest-p
+                                      (not (member command
+                                                   '(:backspace :delete
+                                                     :kill-to-end :kill-line
+                                                     :kill-word
+                                                     :kill-word-right))))
                                 (cond
                                   (completion
                                    (multiple-value-bind
@@ -603,10 +624,19 @@ prints the final prompt line and uses ordinary READ-LINE."
                                      (setf completion next-completion)
                                      (when forward-command-p
                                        (handle-editor-command event command))))
-                                  ((and (eq command :right) suggestion
-                                        (= (line-editor-cursor editor)
-                                           (length
-                                            (line-editor-text editor))))
+                                  ;; Right takes one character of the
+                                  ;; gray suggestion; Tab and End take
+                                  ;; all of it.
+                                  ((and (eq command :right) suggestion)
+                                   (let ((next (grapheme-next-boundary
+                                                suggestion
+                                                (line-editor-cursor
+                                                 editor))))
+                                     (line-editor-set-text
+                                      editor (subseq suggestion 0 next)
+                                      :cursor next)))
+                                  ((and (member command '(:complete :end))
+                                        suggestion)
                                    (line-editor-set-text
                                     editor suggestion
                                     :cursor (length suggestion)))

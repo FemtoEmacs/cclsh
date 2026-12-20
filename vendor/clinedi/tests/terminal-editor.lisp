@@ -393,7 +393,7 @@
            (push history callback-histories)
            (and (string= text "a") "abc")))
       (declare (ignore output restores))
-      (check-equal "right accepts suggestion" "abc" line)
+      (check-equal "right takes one suggestion character" "ab" line)
       (check-equal "suggestion submit kind" :line kind))
     (check-true "suggestion callback reuses editor-owned history"
                 (and callback-histories

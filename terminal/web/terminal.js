@@ -4,7 +4,7 @@ const term = new Terminal({fontFamily:'Menlo, Monaco, monospace',fontSize:16,
   cursorBlink:false,cursorStyle:'block',scrollback:10000,macOptionIsMeta:true,
   screenReaderMode:true,theme:{background:'#fafafa',foreground:'#202124',cursor:'#999d55',
     selectionBackground:'#cbd7ef',black:'#202124',red:'#b42318',green:'#07813e',yellow:'#8b6500',
-    blue:'#175cd3',magenta:'#a83dcc',cyan:'#007f87',white:'#eee',brightBlack:'#666',
+    blue:'#175cd3',magenta:'#a83dcc',cyan:'#007f87',white:'#eee',brightBlack:'#a8a8a8',
     brightRed:'#d92d20',brightGreen:'#12a150',brightYellow:'#b58105',brightBlue:'#397aef',
     brightMagenta:'#ce61e8',brightCyan:'#00a7b5',brightWhite:'#fff'}});
 const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(document.getElementById('terminal'));

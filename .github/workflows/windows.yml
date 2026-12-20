@@ -7,6 +7,11 @@ name: Windows installer
 # the command added to the user's PATH, and an uninstaller that restores it.
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      portable-only:
+        type: boolean
+        default: false
   push:
     branches: [windows]
 concurrency:
@@ -26,7 +31,9 @@ jobs:
       - name: Install SBCL and the installer compiler
         shell: pwsh
         run: |
-          foreach ($package in @('sbcl', 'nsis')) {
+          $packages = @('sbcl')
+          if ('${{ inputs.portable-only }}' -ne 'true') { $packages += 'nsis' }
+          foreach ($package in $packages) {
             $ok = $false
             for ($attempt = 1; $attempt -le 3 -and -not $ok; $attempt++) {
               choco install $package --no-progress -y
@@ -289,7 +296,17 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Portable utility regression failed' }
           } finally { Pop-Location }
           exit 0
+      - name: Upload portable release files
+        if: inputs.portable-only
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-amd64
+          path: |
+            build/windows/*-portable.zip
+            build/windows/*-portable.sha256
+          if-no-files-found: error
       - name: Build the installer
+        if: ${{ !inputs.portable-only }}
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
@@ -300,6 +317,7 @@ jobs:
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash
           "$($hash.ToLower())  $name" | Out-File -Encoding ascii SHA256SUMS
       - name: Install silently, run, uninstall
+        if: ${{ !inputs.portable-only }}
         timeout-minutes: 6
         shell: pwsh
         run: |
@@ -340,6 +358,7 @@ jobs:
           $after = [Environment]::GetEnvironmentVariable('Path', 'User')
           if ("$after" -cne "$before") { throw 'Uninstall did not restore the user PATH' }
       - name: Upload the installer
+        if: ${{ !inputs.portable-only }}
         uses: actions/upload-artifact@v4
         with:
           name: CCLSH-Windows-x86_64

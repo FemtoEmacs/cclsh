@@ -352,7 +352,8 @@
          (*zoxide-program* nil) (*zoxide-z-command* nil) (*zoxide-zi-command* nil)
          (*path-cache* (make-hash-table :test #'equal)) (*path-cache-source* nil)
          (*path-command-names* nil) (*path-command-names-source* nil)
-         (*directory-stack* nil) (*backdoor* nil) (*snippet* nil))
+         (*directory-stack* nil) (*backdoor* nil) (*snippet* nil)
+         (*line-editor-keys* nil))
     (unwind-protect
         (catch 'server-session-exit
           (setf (server-session-reader session)

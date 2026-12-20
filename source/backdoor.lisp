@@ -9,6 +9,9 @@
 ;;; runs a recording again and reports where the statuses or the Lisp
 ;;; output differ, so a bug seen once can be reproduced by Claude, Codex
 ;;; or a person. Recording is per session; every shell starts with it off.
+;;; In an interactive shell each entry also has :KEYS, the keys typed for
+;;; the line, so a line that differs from what the screen showed can be
+;;; traced to the key that changed it.
 
 (in-package #:cclsh)
 
@@ -262,6 +265,9 @@
                          :cwd cwd
                          :kind (backdoor--line-kind line)
                          :input line
+                         :keys (and *line-editor-keys*
+                                    (backdoor--key-text
+                                     *line-editor-keys*))
                          :status status
                          :ms milliseconds
                          :output (backdoor--clean-output output limit)
@@ -276,6 +282,24 @@
                   (ignore-errors (close (backdoor-recording-stream recording)))
                   (setf *backdoor* nil)))))
           status))))
+
+;;; Keys
+
+(defun backdoor--key-text (keys)
+  "KEYS as readable text: printable characters as typed, others
+   named in angle brackets, such as <Tab>, <Esc>, <Ret>, <C-k>."
+  (with-output-to-string (out)
+    (loop for character across keys
+          for code = (char-code character)
+          do (cond ((= code 9)   (write-string "<Tab>" out))
+                   ((= code 13)  (write-string "<Ret>" out))
+                   ((= code 10)  (write-string "<LF>" out))
+                   ((= code 27)  (write-string "<Esc>" out))
+                   ((= code 127) (write-string "<Del>" out))
+                   ((< code 32)
+                    (format out "<C-~a>" (code-char (+ code 96))))
+                   ((char= character #\<) (write-string "<<" out))
+                   (t (write-char character out))))))
 
 ;;; Turning it on and off
 

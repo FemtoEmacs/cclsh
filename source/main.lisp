@@ -238,6 +238,11 @@ Errors are reported without preventing the shell from starting."
 (defun shell-read-interactive (duration-milliseconds)
   "Read one complete input with the line editor, following unfinished
    Lisp forms onto continuation lines. Returns (values line kind)."
+  ;; While the backdoor records, log the keys of this input.
+  (setf *line-editor-keys*
+        (and *backdoor*
+             (make-array 0 :element-type 'character
+                           :adjustable t :fill-pointer 0)))
   (multiple-value-bind (rows columns)
       (terminal-size)
     (declare (ignore rows))

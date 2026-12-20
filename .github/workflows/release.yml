@@ -103,8 +103,12 @@ jobs:
           name: installer-macos-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      portable-only: true
   publish:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
