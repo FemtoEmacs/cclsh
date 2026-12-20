@@ -3,7 +3,7 @@ param([string]$Stage = 'build/windows/stage',
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content (Join-Path $PSScriptRoot '../VERSION') -Raw).Trim()
 $base = "$version-windows-amd64"
-$folder = Join-Path $OutputDirectory $base
+$folder = Join-Path $OutputDirectory $version
 New-Item -Force -ItemType Directory "$folder/bin" | Out-Null
 Copy-Item "$Stage/bin/*" "$folder/bin/" -Exclude cclsh-user-path.exe
 Copy-Item -Recurse "$Stage/licenses" $folder -Force
@@ -25,16 +25,15 @@ Set-Content -Encoding ascii -LiteralPath "$folder/CCLSH.cmd" -Value @(
 $text = @"
 CCLSH $version - Windows x86-64 portable
 
-1. Extract the whole ZIP into a folder you want to keep, such as
-   Documents/CCLSH. Never run CCLSH from inside the ZIP.
-2. Open the extracted folder, then bin, and double-click cclsh.exe.
-3. To create a desktop icon, right-click that cclsh.exe and choose
-   Show more options > Send to > Desktop (create shortcut).
-   Windows creates the icon immediately, without asking for a name.
-4. From now on, use that desktop icon. Keep the extracted folder in place.
-
-If Windows warns about a downloaded file, open that file's Properties
-and select Unblock if shown. No administrator access is needed.
+1. Right-click the ZIP and choose Extract All. Use Browse to select
+   Documents itself as the destination. The ZIP creates $version there.
+2. Open the extracted $version folder. Right-click CCLSH.cmd, choose
+   Properties, and look at the bottom of the General tab. If Unblock
+   is shown, select it, click Apply, then click OK.
+3. Double-click the extracted CCLSH.cmd to start CCLSH.
+4. To create a desktop shortcut, right-click that same CCLSH.cmd and
+   choose Show more options > Send to > Desktop (create shortcut).
+   Keep the extracted folder in place so the shortcut still works.
 
 The Lean folder contains proofs and examples; demanding contains the
 human tests. Each folder has a README.md with its instructions.
@@ -42,7 +41,7 @@ Lean itself is installed separately. SBCL and basic Windows file
 utilities are already included.
 
 For updates, close CCLSH, extract the new version, and create a new icon
-from its bin/cclsh.exe. Old icons may still open an older installation.
+from its CCLSH.cmd. Old icons may still open an older installation.
 Your ~/.cclshrc stays in your home folder, outside the application folder.
 
 Wine on Linux: extract under your Linux home, open a terminal in the

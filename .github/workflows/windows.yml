@@ -261,7 +261,17 @@ jobs:
           $zip = "build/windows/$version-windows-amd64-portable.zip"
           $testRoot = "$env:RUNNER_TEMP\CCLSH portable test"
           Expand-Archive -LiteralPath $zip -DestinationPath $testRoot
-          $folder = "$testRoot\$version-windows-amd64"
+          $folder = Join-Path $testRoot $version
+          $roots = @(Get-ChildItem -LiteralPath $testRoot -Force)
+          if ($roots.Count -ne 1 -or -not $roots[0].PSIsContainer -or
+              $roots[0].Name -cne $version) {
+            throw "Portable ZIP must contain exactly the $version folder"
+          }
+          $expectedEntries = @('bin', 'CCLSH.cmd', 'demanding', 'Lean', 'licenses', 'README.txt')
+          $entries = @(Get-ChildItem -LiteralPath $folder -Force -Name)
+          if (Compare-Object $expectedEntries $entries -CaseSensitive) {
+            throw "Unexpected contents in $version"
+          }
           $launcher = "$folder\CCLSH.cmd"
           foreach ($relative in @(git ls-files -- Lean demanding)) {
             $copy = Join-Path $folder $relative

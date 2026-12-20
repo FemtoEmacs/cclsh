@@ -58,16 +58,17 @@ with the commands below also creates the application.
 Do these steps once:
 
 1. **Download** the ZIP using the link above.
-2. **Unblock it:** right-click the downloaded ZIP, choose **Properties**,
-   and look at the bottom of the **General** page. If **Unblock** is
-   shown, check it and click **Apply**, then **OK**.
-3. **Unzip it:** right-click the ZIP and choose **Extract All**. Choose
-   a folder where you want to keep CCLSH, for example **Documents/CCLSH**.
-4. **Open it:** open the extracted **sbcl-sh-1.27-windows-amd64** folder,
-   then **bin**, and double-click **cclsh.exe**. The shell is ready.
-5. **Make a desktop icon:** right-click that same **cclsh.exe** and choose
-   **Show more options → Send to → Desktop (create shortcut)**. Windows
-   creates the icon immediately; it does not ask for a name.
+2. **Extract the ZIP:** right-click it and choose **Extract All**. Use
+   **Browse** to select **Documents** itself as the destination.
+3. **Unblock the launcher:** open the extracted **sbcl-sh-1.27** folder.
+   In the original ZIP, the folder is named **sbcl-sh-1.27-windows-amd64**.
+   Right-click **CCLSH.cmd**, choose **Properties**, and look at the
+   bottom of the **General** tab. If **Unblock** is shown, select it,
+   click **Apply**, then click **OK**.
+4. **Start CCLSH:** double-click the extracted **CCLSH.cmd**.
+5. **Make a desktop shortcut:** right-click that same **CCLSH.cmd** and
+   choose **Show more options → Send to → Desktop (create shortcut)**.
+   The shortcut appears on your desktop.
 
 **From now on, open CCLSH with that desktop icon.** Keep the extracted
 folder where it is: the icon points to it. To rename the icon to
@@ -83,14 +84,14 @@ The extracted folder contains:
 - **Lean:** the Lean models, proofs, Lisp examples, and their instructions.
 - **demanding:** the tests for a person to run and their instructions.
 - **licenses:** the bundled software licenses.
-- **CCLSH.cmd:** another way to start the same shell.
+- **CCLSH.cmd:** the Windows launcher.
 
 Lean itself is installed separately; see the instructions below.
 
 ### Updating or removing an older copy
 
 Close the old CCLSH before extracting an update. Create a new desktop
-icon from the new version's **bin/cclsh.exe**, as above. An old icon or
+shortcut from the new version's **CCLSH.cmd**, as above. An old icon or
 Start-menu entry may still open the old version; extracting a ZIP does
 not update those entries.
 
@@ -98,11 +99,6 @@ To remove an old ZIP version, delete its extracted folder and its
 shortcuts. If you installed an older version with **Setup.exe**, remove
 it through **Settings → Apps → Installed apps → CCLSH → Uninstall**.
 Keep your home-folder **.cclshrc**, if you have one: it holds your settings.
-
-If Windows still asks whether to run a downloaded file, right-click
-**bin/cclsh.exe**, open **Properties**, and select **Unblock** if shown.
-This is a setting for that downloaded file, not a request to run CCLSH
-as administrator.
 
 ### Windows Terminal and Wine
 

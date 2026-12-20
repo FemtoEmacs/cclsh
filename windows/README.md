@@ -108,11 +108,12 @@ Run `cclsh --version` to see the source commit of the installed build.
 
 [CCLSH sbcl-sh-1.26 — Windows x86-64 portable ZIP](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.26/sbcl-sh-1.26-windows-amd64-portable.zip)
 
-In your own Windows account, open Documents and create a folder called
-CCLSH. Right-click the downloaded ZIP, choose Extract All, and use Browse
-to select that folder. Open the extracted folders until CCLSH.cmd, bin
-and licenses appear together. Double-click CCLSH.cmd there, after the
-extraction has finished. Keep all those files and folders together.
+Right-click the ZIP, choose **Extract All**, and use **Browse** to select
+**Documents** as the destination. Open the extracted folder containing
+**CCLSH.cmd**. Right-click **CCLSH.cmd**, choose **Properties**, and look
+at the bottom of the **General** tab. If **Unblock** is shown, select it,
+click **Apply**, then click **OK**. Double-click the extracted
+**CCLSH.cmd** to start CCLSH. Keep the extracted files together.
 
 Nothing is installed and
 PATH is unchanged. The shell executable and syntax library are identical
