@@ -21,7 +21,7 @@
 #include <limits.h>
 static pid_t child;
 static int fd;
-static char buffer[65536];
+static char buffer[262144];
 static size_t used;
 static size_t consecutive_spaces;
 static char home[] = "/tmp/cclsh-pty-home.XXXXXX";
@@ -181,7 +181,14 @@ int main(int argc, char **argv) {
     send_text("fg\r");expect_text("__JOB_CONTINUED__\r\n");
     wait_for_foreground_job();send_text("\032");expect_text("Stopped");expect_text("$");
     /* One line, so no job report between kill and wait can retire the job. */
-    send_text("(progn (format t \"st=~a~%\" (progn (kill \"%1\") (wait \"%1\"))) (values))\r");
+    send_text("(let* ((job (cclsh::job-find \"%1\")) "
+              "(child (first (cclsh::job-processes job))) "
+              "(before (multiple-value-list (cclsh::shell-process-status child))) "
+              "(sent (kill \"%1\")) (status (wait \"%1\"))) "
+              "(unless (= status 143) "
+              "(format t \"kill=~s child before=~s after=~s~%\" sent before "
+              "(multiple-value-list (cclsh::shell-process-status child)))) "
+              "(format t \"st=~a~%\" status) (values))\r");
     expect_text("st=143");expect_text("$");
     /* Ctrl-C interrupts wait without killing the background job. */
     send_text("sleep 30 &\r");expect_text("$");
