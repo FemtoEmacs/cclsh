@@ -467,14 +467,14 @@ before other jobs. If PREDICATE is given, consider only matching jobs."
                      (setf (job-monitor-error job) failure))
                    (error failure)))))))))
 
-(defun job--continue-processes (job)
+(defun job--continue-processes (job &key missing-ok)
   "Resume JOB with one process-group signal and acknowledge its state change."
   (let ((generations
           #+sbcl (mapcar (lambda (process) (nth-value 2 (shell-process-snapshot process)))
                          (job-processes job))
           #-sbcl nil))
     #-sbcl (declare (ignore generations))
-    (job--signal-group job +sigcont+)
+    (job--signal-group job +sigcont+ :missing-ok missing-ok)
     #+sbcl (mapc #'shell-process-note-continued (job-processes job) generations))
   (job--control-auxiliaries job ':resume)
   (loop while (eq (job-refresh job) ':stopped)
@@ -1022,7 +1022,8 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
                ;; Continue through the same path as bg, which acknowledges
                ;; the resume, so a following wait sees a running job
                ;; instead of the stale stop.
-               (handler-case (job--continue-processes job)
+               (handler-case
+                   (job--continue-processes job :missing-ok t)
                  (job-control-error () nil))))
            (cond ((member signal (list (job--signal-number "TERM")
                                        (job--signal-number "KILL")

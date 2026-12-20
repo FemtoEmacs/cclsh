@@ -97,7 +97,17 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
             }
         case "resize":
             guard let cols = value["cols"] as? Int, let rows = value["rows"] as? Int else { return }
-            queue.async { [weak self] in if let self = self, self.fd >= 0 { _ = cclsh_pty_resize(self.fd, Int32(cols), Int32(rows)) } }
+            queue.async { [weak self] in
+                guard let self = self, self.fd >= 0,
+                      cclsh_pty_resize(self.fd, Int32(cols), Int32(rows)) == 0,
+                      self.selfTest else { return }
+                DispatchQueue.main.async {
+                    guard self.testStage == 4 else { return }
+                    self.testStage = 5
+                    self.expectedGeometry = "GUI_GEOMETRY=\(rows)x\(cols)"
+                    self.type("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"GUI_GEOMETRY=~Dx~D~%\" r c) (values))\r")
+                }
+            }
         default: break
         }
     }
@@ -280,13 +290,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                 }
             case 3:
                 if lines.contains("987654") { self.testStage = 4; self.window.setContentSize(NSSize(width: 800,height: 500)) }
-            case 4:
-                self.testStage = 5
-                self.js("terminalGeometry()") { result in
-                    guard let g = result as? [String: Int], let rows=g["rows"], let cols=g["cols"] else { self.testFail("geometry unavailable"); return }
-                    self.expectedGeometry = "GUI_GEOMETRY=\(rows)x\(cols)"
-                    self.type("(multiple-value-bind (r c) (cclsh::terminal-size) (format t \"GUI_GEOMETRY=~Dx~D~%\" r c) (values))\r")
-                }
             case 5:
                 if lines.contains(self.expectedGeometry) {
                     self.testStage = 6; self.testTimer?.invalidate(); self.testTimer = nil
