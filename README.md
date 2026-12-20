@@ -124,8 +124,16 @@ cmd.exe /c start tutorial.docx
 ```
 
 The first starts Microsoft Word if it is installed. The second opens an
-existing file in the application Windows associates with it. Use
-`help windows` in CCLSH to see these examples again.
+existing file in the application Windows associates with it.
+
+To delete a directory and its contents, run this from its parent folder:
+
+```text
+cmd.exe /c rmdir /s "old-folder"
+```
+
+Replace `old-folder` with the directory name. Windows asks for
+confirmation. Use `help windows` in CCLSH to see these examples again.
 
 ### Lean and .cclshrc on Windows
 

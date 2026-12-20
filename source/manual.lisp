@@ -44,14 +44,21 @@ PATH lookups are cached for highlighting, but execution retries a
 cached miss with a fresh scan, so freshly installed programs work
 immediately. rehash drops all caches.")
 
-    ("windows" "open applications and files on Windows"
+    ("windows" "open applications and remove directories on Windows"
      "Run these commands at the CCLSH prompt on Windows:
 
       cmd.exe /c start winword
       cmd.exe /c start tutorial.docx
 
     The first starts Microsoft Word if it is installed. The second opens an
-    existing file in the application Windows associates with it.")
+existing file in the application Windows associates with it.
+
+To delete a directory and its contents, run this from its parent:
+
+  cmd.exe /c rmdir /s \"old-folder\"
+
+Replace old-folder with the directory name. Windows asks for
+confirmation.")
 
     ("expansion" "words, quoting, variables and globs"
      "Command lines split on whitespace. In bare words:
