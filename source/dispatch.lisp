@@ -150,8 +150,19 @@ Reject a background change like any other builtin command."
   (handler-case
       (multiple-value-bind (line background)
           (command-line-background-split line)
-        (let ((words (command-line-words line)))
-          (cond ((and (null words) background)
+        (let* ((stages (command-line-stages line))
+               (words (and (null stages) (command-line-words line))))
+          (cond ((and stages background)
+                 (dispatch--report-red "cclsh: cannot background a pipeline")
+                 2)
+                ((some #'null stages)
+                 (dispatch--report-red "cclsh: | needs a command on each side")
+                 2)
+                (stages
+                 (let ((*job-command-label*
+                         (string-trim *whitespace-characters* line)))
+                   (pipeline-run stages)))
+                ((and (null words) background)
                  (dispatch--report-red "cclsh: & needs a command")
                  2)
                 ((null words)

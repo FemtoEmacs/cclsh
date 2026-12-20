@@ -156,11 +156,19 @@
           (current
            (values (token-start current)
                    (subseq buffer (token-start current) cursor)
-                   (eq current (first (first groups)))))
+                   (and (member current
+                                (command-line-stage-heads buffer groups))
+                        t)))
           (t
-           (values cursor ""
-                   (or (null groups)
-                       (>= (token-start (first (first groups))) cursor)))))))
+           ;; After a space: a command when nothing but a bar comes before.
+           (let ((before (remove-if-not (lambda (group)
+                                          (< (token-start (first group))
+                                             cursor))
+                                        groups)))
+             (values cursor ""
+                     (or (null before)
+                         (command-line-bar-p buffer
+                                             (first (last before))))))))))
 
 (defun completion--lisp-span (buffer cursor)
   "Locate the Lisp atom being completed at CURSOR.

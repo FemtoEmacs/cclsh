@@ -455,3 +455,38 @@ stage's argument vector, so (glob \"*.lisp\") composes directly with them."
   "Lex LINE and expand it into the final list of argument words."
   (loop for group in (token-groups (lex-command-line line))
         append (group-expand line group)))
+
+;;; Pipelines on the command line: ls | grep lisp. A bar is a word that
+;;; is | alone, between spaces; quoted or escaped it is ordinary text.
+
+(defun command-line-bar-p (line group)
+  "True when GROUP of LINE is a pipe bar."
+  (and (null (rest group))
+       (eq (token-type (first group)) ':word)
+       (string= (token-text line (first group)) "|")))
+
+(defun command-line-stage-heads (line groups)
+  "The first token of each pipeline stage in GROUPS of LINE."
+  (loop for (previous group) on (cons nil groups)
+        while group
+        when (and (not (command-line-bar-p line group))
+                  (or (null previous)
+                      (command-line-bar-p line previous)))
+          collect (first group)))
+
+(defun command-line-stages (line)
+  "Split LINE at its bars into stages of expanded words. NIL when LINE
+   has no bar; an empty stage is NIL in the list."
+  (let ((groups (token-groups (lex-command-line line))))
+    (when (some (lambda (group) (command-line-bar-p line group)) groups)
+      (let ((stages nil)
+            (current nil))
+        (dolist (group groups)
+          (if (command-line-bar-p line group)
+              (progn (push (nreverse current) stages)
+                     (setf current nil))
+              (push group current)))
+        (push (nreverse current) stages)
+        (loop for stage in (nreverse stages)
+              collect (loop for group in stage
+                            append (group-expand line group)))))))

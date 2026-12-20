@@ -90,6 +90,17 @@
 (command-test terminal-commands-require-app ("tab" "xtab" "ntab" "ptab")
   (dolist (name '("tab" "xtab" "ntab" "ptab"))
     (shell-case (format nil "(~a)" name) :status 1 :error-contains "require the CCLSH")))
+;; Regression command-line-pipe: ls dir | grep name passed | and grep to
+;; ls as arguments instead of running a pipeline.
+(command-test command-line-pipe ()
+  (shell-case "echo alpha beta | grep beta" :output (nl "alpha beta"))
+  (shell-case "printf 'a|b\\n' | cat" :output (nl "a|b"))
+  (shell-case "echo a \\| b" :output (nl "a | b"))
+  (shell-case "echo one | grep two" :status 1 :output "")
+  (shell-case "commands | grep ntab" :contains "ntab")
+  (shell-case "echo x |" :status 2 :error-contains "on each side")
+  (shell-case "echo x | | cat" :status 2 :error-contains "on each side")
+  (shell-case "echo x | cat &" :status 2 :error-contains "background"))
 (command-test zoxide-missing ("zoxide-setup")
   (shell-case "(progn (setenv \"PATH\" \"/cclsh-missing-path\") (exit (zoxide-setup)))" :status 127 :error-contains "not found"))
 (command-test edit-invalid-definition ("edit")

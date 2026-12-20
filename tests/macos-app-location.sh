@@ -85,3 +85,12 @@ make -C "$root" uninstall-app UNAME_S=Darwin DESTDIR="$stage" APPSDIR=/Applicati
 test ! -e "$stage/Applications/CCLSH.app"
 test -d "$stage/untouched/CCLSH.app"
 printf 'PASS: uninstall-app removes only the selected installed app\n'
+# Privileged installation preserves the build user's Lean directory.
+mkdir -p "$work/other-bin"
+printf '#!/bin/sh\n' > "$work/other-bin/lean"
+chmod +x "$work/other-bin/lean"
+recorded_lean=$(cat "$root/build/lean-dir")
+SUDO_USER=cclsh-test PATH="$work/other-bin:$PATH" \
+    make -s -n -C "$root" build/lean-dir > "$work/sudo-build-plan"
+grep -Fq "'$recorded_lean' > build/lean-dir.new" "$work/sudo-build-plan"
+printf 'PASS: sudo install retains the existing Lean build setting\n'

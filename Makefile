@@ -16,6 +16,14 @@ DESTDIR ?=
 # Lean checks the theorems in Lean/. make records the folder of the
 # lean program (from PATH, else ~/.elan/bin) and cclsh adds it to PATH.
 LEAN_DIR := $(shell p=$$(command -v lean 2>/dev/null) || p="$$HOME/.elan/bin/lean"; test -x "$$p" && dirname "$$p")
+# Keep the builder's Lean directory when sudo installs an existing build.
+ifeq ($(UNAME_S),Darwin)
+ifneq ($(strip $(SUDO_USER)),)
+ifneq ($(wildcard build/lean-dir),)
+LEAN_DIR := $(shell cat build/lean-dir)
+endif
+endif
+endif
 SOURCES := $(shell find source vendor scripts -type f \( -name '*.lisp' -o -name '*.asd' -o -name '*.c' -o -name '*.h' \)) cclsh.asd VERSION
 GUI_SOURCES := $(shell find terminal -type f)
 .PHONY: all build check sbcl-check install uninstall uninstall-app clean package-linux app check-app install-app configure FORCE
@@ -104,6 +112,21 @@ else
 	rm -f "$(DESTDIR)$(BINDIR)/cclsh-terminal" "$(DESTDIR)$(BINDIR)/../share/applications/org.femtoemacs.cclsh.desktop" "$(DESTDIR)$(BINDIR)/../share/icons/hicolor/scalable/apps/org.femtoemacs.cclsh.svg"
 endif
 uninstall: uninstall-app
+ifeq ($(UNAME_S),Darwin)
+	@if test -z "$(DESTDIR)" && test -n "$$SUDO_USER" && \
+	    test -d build/apps.noindex/CCLSH.app && \
+	    test "$$(stat -f %u build/apps.noindex/CCLSH.app)" = 0; then \
+	  rm -rf build/apps.noindex/CCLSH.app; \
+	  rm -f build/apps.noindex/CCLSH.app.stamp; \
+	fi; \
+	if test -z "$(DESTDIR)" && test -n "$$SUDO_USER"; then \
+	  for file in build/terminal-pty.o build/make-terminal-icon; do \
+	    if test -f "$$file" && test "$$(stat -f %u "$$file")" = 0; then \
+	      rm -f "$$file" || exit; \
+	    fi; \
+	  done; \
+	fi
+endif
 	rm -rf "$(DESTDIR)$(DATADIR)/licenses"
 	rm -f "$(DESTDIR)$(BINDIR)/cclsh" "$(DESTDIR)$(LIBDIR)/libcolorlisp-tree-sitter.so"
 package-linux: check

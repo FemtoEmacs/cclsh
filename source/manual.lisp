@@ -220,6 +220,13 @@ arguments and strings for exact spelling, as in \"-D\" or \"HEAD\".
   (all (make) (make install))          make && make install
   (any (probe) (echo fallback))        probe || echo fallback
 
+A command line may also join stages with |, written between spaces:
+
+  ls ~/.chezemax/auto-save | grep dem-autosave
+
+A quoted or escaped bar, '|' or \\|, is ordinary text. A command-line
+pipeline cannot run in the background with &.
+
 Local variables, constants, symbol macros and declared *special* variables
 supply their values. Use (:lisp form) for explicit evaluation. A proper
 list supplies one argument per element. NIL supplies none.

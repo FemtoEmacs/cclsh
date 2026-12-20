@@ -162,16 +162,17 @@
 
 (defun highlight--command (line tokens)
   "Render LINE with command mode colors."
-  (let* ((groups     (token-groups tokens))
-         (head       (first groups))
-         (head-token (and head
-                          (null (rest head))
-                          (eq (token-type (first head)) ':word)
-                          (first head))))
+  (let* ((groups      (token-groups tokens))
+         ;; The command of each pipeline stage: ls | grep lisp has two.
+         (head-tokens (loop for head in (command-line-stage-heads line groups)
+                            for group = (find head groups :key #'first)
+                            when (and (null (rest group))
+                                      (eq (token-type head) ':word))
+                              collect head)))
     (with-output-to-string (highlighted)
       (dolist (token tokens)
         (let ((text (token-text line token)))
-          (cond ((eq token head-token)
+          (cond ((member token head-tokens)
                  (write-string (ansi-colorize text
                                               (highlight-command-name
                                                text (null (rest groups))))
