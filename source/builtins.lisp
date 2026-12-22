@@ -374,6 +374,21 @@
   (finish-output)
   (values))
 
+(defcommand screen-reader (&optional (state "on"))
+  "Screen-reader mode of the CCLSH app on macOS: on or off (on).
+   On, VoiceOver can read the terminal, and macOS gives its audio
+   feedback, such as a beep when an arrow key can move no further."
+  (let ((on (cond ((member state '(t "on" "t") :test #'equalp) t)
+                  ((member state '(nil "off" "nil") :test #'equalp) nil)
+                  (t (error "screen-reader takes on or off, not ~a" state)))))
+    (unless (equal (getenv "TERM_PROGRAM") "CCLSH")
+      (error "screen-reader: only the CCLSH terminal application has ~
+              a screen-reader mode."))
+    (format t "~c]2;CCLSH:screen-reader-~a:~d~c" #\Escape (if on "on" "off")
+            (incf *terminal-tab-serial*) (code-char 7))
+    (finish-output)
+    (values)))
+
 (defcommand tab ()
   "Open a new terminal tab (Cmd-T on macOS)."
   (terminal-tab-action "tab"))

@@ -109,7 +109,7 @@
            #:z
            #:zi
            #:exit
-           #:tab #:xtab #:ntab #:ptab
+           #:tab #:xtab #:ntab #:ptab #:screen-reader
            #:rehash
              #:commands
              #:help

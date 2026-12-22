@@ -10,4 +10,5 @@ trap cleanup 0
 trap 'exit 129' 1
 trap 'exit 130' 2
 trap 'exit 143' 15
-"$app/Contents/MacOS/cclsh-terminal" --self-test
+# No locale, as when the app is opened from the Dock: it must supply UTF-8.
+env -u LANG -u LC_ALL -u LC_CTYPE "$app/Contents/MacOS/cclsh-terminal" --self-test

@@ -27,6 +27,11 @@ int cclsh_pty_spawn(const char *shell, const char *directory, int columns, int r
     if (!env) return -1;
     size_t count=0;
     for (size_t i=0;i<n;i++) if (!replaced(environ[i])) env[count++]=environ[i];
+    /* An app opened from the Dock or Finder has no locale, and then
+       curses programs show every non-ASCII byte as ~@-style codes.
+       Give UTF-8, as iTerm does, unless the user chose a locale. */
+    if (!getenv("LANG") && !getenv("LC_ALL") && !getenv("LC_CTYPE"))
+        env[count++]="LANG=en_US.UTF-8";
     env[count++]="TERM=xterm-256color";
     env[count++]="COLORTERM=truecolor";
     env[count++]="TERM_PROGRAM=CCLSH";

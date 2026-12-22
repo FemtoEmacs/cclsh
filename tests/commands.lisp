@@ -101,6 +101,14 @@
   (shell-case "echo x |" :status 2 :error-contains "on each side")
   (shell-case "echo x | | cat" :status 2 :error-contains "on each side")
   (shell-case "echo x | cat &" :status 2 :error-contains "background"))
+(command-test screen-reader-mode ("screen-reader")
+  (shell-case "(screen-reader)" :status 1 :error-contains "only the CCLSH")
+  (shell-case "(progn (setenv \"TERM_PROGRAM\" \"CCLSH\") (screen-reader))"
+              :contains "CCLSH:screen-reader-on:")
+  (shell-case "(progn (setenv \"TERM_PROGRAM\" \"CCLSH\") (screen-reader nil))"
+              :contains "CCLSH:screen-reader-off:")
+  (shell-case "(progn (setenv \"TERM_PROGRAM\" \"CCLSH\") (screen-reader \"loud\"))"
+              :status 1 :error-contains "on or off"))
 (command-test zoxide-missing ("zoxide-setup")
   (shell-case "(progn (setenv \"PATH\" \"/cclsh-missing-path\") (exit (zoxide-setup)))" :status 127 :error-contains "not found"))
 (command-test edit-invalid-definition ("edit")

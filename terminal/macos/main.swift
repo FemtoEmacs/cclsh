@@ -219,6 +219,57 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         target.makeKeyAndOrderFront(nil)
     }
     func testFail(_ text: String) { diagnostic("FAIL independent app: \(text)\nTerminal screen:\n\(lastTestScreen)"); exit(1) }
+    // Regressions arrow-beep, ctrl-slash-undo and app-locale: xterm.js in
+    // screen-reader mode left arrows uncancelled, so the hidden text box
+    // beeped; it sent nothing for C-/; and the shell had no locale.
+    func testKeys(then next: @escaping () -> Void) {
+        let box = "document.querySelector('.xterm-helper-textarea')"
+        let arrow = "(()=>{const e=new KeyboardEvent('keydown',{key:'ArrowLeft',code:'ArrowLeft',bubbles:true,cancelable:true});Object.defineProperty(e,'keyCode',{get:()=>37});\(box).dispatchEvent(e);return e.defaultPrevented})()"
+        js(arrow) { value in
+            guard let cancelled = value as? Bool, cancelled else { self.testFail("an arrow key reached the hidden text box, which beeps"); return }
+            self.type("\u{15}locale charmap\r")
+            // od must be reading before C-/ arrives, or cclsh reads it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.type("od -An -tx1\r") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                self.js("\(box).dispatchEvent(new KeyboardEvent('keydown',{key:'/',code:'Slash',ctrlKey:true,bubbles:true,cancelable:true}))")
+                self.type("\r\u{04}")
+            }
+            let deadline = Date().addingTimeInterval(15)
+            self.testTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
+                guard let self = self else { timer.invalidate(); return }
+                if Date() > deadline { self.testFail("locale or C-/ check timed out"); return }
+                self.js("terminalScreen()") { value in
+                    guard let screen = value as? String else { return }
+                    self.lastTestScreen = screen
+                    let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                    guard lines.contains("UTF-8"), lines.contains(where: { $0.range(of: "^1f +0a$", options: .regularExpression) != nil }) else { return }
+                    timer.invalidate(); self.testTimer = nil
+                    diagnostic("PASS keys and locale: arrows cancelled (no beep), C-/ sends 0x1F, UTF-8 without LANG")
+                    self.testScreenReader(then: next)
+                }
+            }
+        }
+    }
+    // (screen-reader) turns xterm.js's screen-reader mode on, and
+    // (screen-reader nil) off again.
+    func testScreenReader(then next: @escaping () -> Void) {
+        func mode(_ expected: Bool, _ label: String, _ after: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.js("term.options.screenReaderMode") { value in
+                    guard let on = value as? Bool, on == expected else { self.testFail("\(label) did not set the screen-reader mode"); return }
+                    after()
+                }
+            }
+        }
+        type("(screen-reader)\r")
+        mode(true, "(screen-reader)") {
+            self.type("(screen-reader nil)\r")
+            mode(false, "(screen-reader nil)") {
+                diagnostic("PASS screen reader: (screen-reader) on and (screen-reader nil) off")
+                next()
+            }
+        }
+    }
     func testTabs() {
         guard let app=NSApp.delegate as? AppDelegate else { testFail("missing app delegate");return }
         window.makeKeyAndOrderFront(nil);type("(tab)\r")
@@ -295,7 +346,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                     self.testStage = 6; self.testTimer?.invalidate(); self.testTimer = nil
                     let finish = {
                         diagnostic("PASS independent app: bundled shell, rendered command/answer order, Unicode, Ctrl-C, resize and PTY geometry")
-                        self.testTabs()
+                        self.testKeys { self.testTabs() }
                     }
                     if let index=CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > index+1 {
                         self.web.takeSnapshot(with: nil) { image, error in

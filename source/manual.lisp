@@ -346,6 +346,13 @@ Interactive terminals receive OSC 133 semantic prompt markers for prompt start,
 input start, execution start and command completion with the exit status. Set
 *semantic-prompt-markers-enabled* to NIL in ~/.cclshrc to disable them.
 
+The CCLSH app on macOS starts with its screen-reader mode off. Blind
+users who need VoiceOver to read the terminal, and macOS's audio
+feedback such as the beep when an arrow key can move no further, turn
+it on with (screen-reader) or screen-reader on; screen-reader off turns
+it off. Put (screen-reader) in ~/.cclshrc to have it in every window.
+On Linux the app's terminal is always readable by screen readers.
+
   Left/Right C-b/C-f   move/accept   Ctrl-arrows move by word segment
   Up/Down C-p/C-n      history match C-w/C-h     kill word
   Home/End C-a/C-e     line ends     C-k/C-u     kill rest/line
