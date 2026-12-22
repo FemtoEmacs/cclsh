@@ -228,12 +228,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
         js(arrow) { value in
             guard let cancelled = value as? Bool, cancelled else { self.testFail("an arrow key reached the hidden text box, which beeps"); return }
             self.type("\u{15}locale charmap\r")
-            // od must be reading before C-/ arrives, or cclsh reads it.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.type("od -An -tx1\r") }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                self.js("\(box).dispatchEvent(new KeyboardEvent('keydown',{key:'/',code:'Slash',ctrlKey:true,bubbles:true,cancelable:true}))")
-                self.type("\r\u{04}")
-            }
+            // Wait for the foreground reader to announce itself. It reads
+            // one line, so the test never sends an EOF to the shell prompt.
+            var startedReader = false
+            var sentKey = false
             let deadline = Date().addingTimeInterval(15)
             self.testTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
                 guard let self = self else { timer.invalidate(); return }
@@ -242,7 +240,16 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                     guard let screen = value as? String else { return }
                     self.lastTestScreen = screen
                     let lines = screen.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-                    guard lines.contains("UTF-8"), lines.contains(where: { $0.range(of: "^1f +0a$", options: .regularExpression) != nil }) else { return }
+                    if !startedReader && lines.contains("UTF-8") {
+                        startedReader = true
+                        self.type("sh -c 'echo CCLSH_KEY_READY; IFS= read -r key && printf \"%s\\n\" \"$key\" | od -An -tx1'\r")
+                    }
+                    if !sentKey && lines.contains("CCLSH_KEY_READY") {
+                        sentKey = true
+                        self.js("\(box).dispatchEvent(new KeyboardEvent('keydown',{key:'/',code:'Slash',ctrlKey:true,bubbles:true,cancelable:true}))")
+                        self.type("\r")
+                    }
+                    guard sentKey, lines.contains(where: { $0.range(of: "^1f +0a$", options: .regularExpression) != nil }) else { return }
                     timer.invalidate(); self.testTimer = nil
                     diagnostic("PASS keys and locale: arrows cancelled (no beep), C-/ sends 0x1F, UTF-8 without LANG")
                     self.testScreenReader(then: next)
