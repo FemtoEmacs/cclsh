@@ -36,7 +36,10 @@ term.attachCustomKeyEventHandler(event=>{
 });
 new ResizeObserver(()=>{fit.fit();}).observe(document.getElementById('terminal'));
 document.addEventListener('mousedown',()=>term.focus());
-requestAnimationFrame(()=>{fit.fit();ready=true;bridge({type:'ready',cols:term.cols,rows:term.rows});term.focus();});
+// Regression tab-start-without-frame: WebKit may defer animation frames
+// in a newly tabbed view. Start the shell independently of drawing;
+// ResizeObserver updates its dimensions when the tab becomes visible.
+setTimeout(()=>{fit.fit();ready=true;bridge({type:'ready',cols:term.cols,rows:term.rows});term.focus();},0);
 // Used by the app's integration test to exercise the same input/PTY bridge as typing.
 window.terminalTestInput = text=>queue(new TextEncoder().encode(text));
 

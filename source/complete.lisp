@@ -901,6 +901,146 @@ builtins without an argument declaration."
                    (values start nil nil t)))))))))))
 
 
+;;; Make targets
+;;;
+;;; External commands complete file names, but make's arguments are mostly
+;;; targets: "make browser-reb" TAB should give browser-rebuild, as bash
+;;; does.  The targets are read from the makefile make would use, and from
+;;; the files it includes, without running make (which could run commands).
+
+(defparameter *completion-make-programs* '("make" "gmake")
+  "Commands whose arguments complete as makefile targets.")
+
+(defparameter *completion-make-include-depth* 8
+  "How deep include lines are followed, against include cycles.")
+
+(defun completion--make-program-p (head)
+  "True when HEAD, possibly a path such as /usr/bin/make, names make."
+  (let ((slash (position-if #'path--separator-p head :from-end t)))
+    (member (if slash (subseq head (1+ slash)) head)
+            *completion-make-programs* :test #'string=)))
+
+(defun completion--make-words (buffer groups current cursor)
+  "The words before CURSOR when the command is make, or NIL."
+  (let ((before (completion--groups-before-cursor groups current cursor))
+        (words nil))
+    (dolist (group before)
+      (multiple-value-bind (word certain-p)
+          (completion--group-value buffer group)
+        (unless (and certain-p (stringp word))
+          (return-from completion--make-words nil))
+        (push word words)))
+    (setf words (nreverse words))
+    (and words (completion--make-program-p (first words)) words)))
+
+(defun completion--make-option-value (words short long)
+  "The value of make's option SHORT (\"-C\") or LONG (\"--directory\") in
+WORDS, the last one given, or NIL."
+  (let ((found nil))
+    (loop for (word next) on (rest words)
+          do (cond ((string= word short) (when next (setf found next)))
+                   ((and (> (length word) 2) (string-prefix-p short word))
+                    (setf found (subseq word 2)))
+                   ((string-prefix-p (concatenate 'string long "=") word)
+                    (setf found (subseq word (1+ (length long)))))))
+    found))
+
+(defun completion--make-option-pending-p (words)
+  "True when the last word is an option of make that takes the next word:
+then the word being completed is a file or a folder, not a target."
+  (member (car (last words))
+          '("-C" "-f" "-I" "-o" "-W" "--directory" "--file" "--makefile"
+            "--include-dir" "--old-file" "--what-if" "--assume-old"
+            "--assume-new" "--new-file")
+          :test #'string=))
+
+(defun completion--make-path (name)
+  "NAME, as typed, as a pathname; * and [ are only characters."
+  (uiop:parse-native-namestring (tilde-expand name)))
+
+(defun completion--make-directory (words)
+  "The folder make would run in: -C's, or the current one."
+  (let ((directory (completion--make-option-value words "-C" "--directory")))
+    (if directory
+        (merge-pathnames (uiop:ensure-directory-pathname (completion--make-path directory))
+                         (current-directory))
+        (current-directory))))
+
+(defun completion--makefile (words directory)
+  "The makefile make would read, as a pathname, or NIL."
+  (let ((named (or (completion--make-option-value words "-f" "--file")
+                   (completion--make-option-value words "-f" "--makefile"))))
+    (if named
+        (probe-file (merge-pathnames (completion--make-path named) directory))
+        (some (lambda (name) (probe-file (merge-pathnames name directory)))
+              '("GNUmakefile" "makefile" "Makefile")))))
+
+(defun completion--make-line-targets (line)
+  "The targets that LINE, one makefile line, defines: the words before a
+rule's colon.  Not variable assignments (A = b:c, A := b), not pattern
+rules (%.o:), not special targets (.PHONY:), not names with variables."
+  (let* ((hash (position #\# line))
+         (line (if hash (subseq line 0 hash) line))
+         (colon (position #\: line)))
+    (when (and colon
+               (plusp (length line))
+               (not (member (char line 0) '(#\Tab #\Space)))
+               (not (find #\= line :end colon))
+               (not (and (< (1+ colon) (length line))
+                         (char= (char line (1+ colon)) #\=))))
+      (remove-if (lambda (word)
+                   (or (string= word "")
+                       (char= (char word 0) #\.)
+                       (find #\% word)
+                       (find #\$ word)))
+                 (uiop:split-string (subseq line 0 colon)
+                                    :separator '(#\Space #\Tab))))))
+
+(defun completion--make-include-names (line)
+  "The files an include line names (include, -include, sinclude), without
+the ones made of variables."
+  (let ((words (remove "" (uiop:split-string line :separator '(#\Space #\Tab))
+                       :test #'string=)))
+    (when (and words (member (first words) '("include" "-include" "sinclude")
+                             :test #'string=))
+      (remove-if (lambda (word) (or (find #\$ word) (find #\* word)))
+                 (rest words)))))
+
+(defun completion--makefile-targets (makefile directory &optional (depth 0))
+  "The targets defined in MAKEFILE and the files it includes (read
+relative to DIRECTORY, as make does), in the order found."
+  (let ((targets nil))
+    (handler-case
+        (with-open-file (stream makefile :external-format ':latin-1)
+          (loop for line = (read-line stream nil nil)
+                while line
+                do (dolist (target (completion--make-line-targets line))
+                     (push target targets))
+                   (when (< depth *completion-make-include-depth*)
+                     (dolist (name (completion--make-include-names line))
+                       (let ((included (probe-file (merge-pathnames (completion--make-path name)
+                                                                    directory))))
+                         (when included
+                           (setf targets
+                                 (append (reverse (completion--makefile-targets
+                                                   included directory (1+ depth)))
+                                         targets))))))))
+      (error () nil))
+    (remove-duplicates (nreverse targets) :test #'string= :from-end t)))
+
+(defun completion--make-targets (prefix words)
+  "Targets of the makefile WORDS would use that start with PREFIX, sorted.
+Second value: false when there is no makefile, so files complete instead."
+  (let* ((directory (completion--make-directory words))
+         (makefile (completion--makefile words directory)))
+    (if (null makefile)
+        (values nil nil)
+        (values (sort (remove-if-not (lambda (target) (string-prefix-p prefix target))
+                                     (completion--makefile-targets makefile directory))
+                      #'string<)
+                t))))
+
+
 ;;; Entry point
 
 (defun completion--token-at (tokens cursor)
@@ -959,12 +1099,26 @@ builtins without an argument declaration."
                             buffer cursor groups current-group)
                          (if handled-p
                              (values argument-start candidates displays)
-                             (multiple-value-bind
-                                   (file-candidates file-displays)
-                                 (completion--files prefix)
-                               (values start
-                                       file-candidates
-                                       file-displays))))))))))))
+                             (let ((make-words
+                                     (completion--make-words
+                                      buffer groups current-group cursor))
+                                   (clean (ignore-errors (escape-remove prefix))))
+                               (multiple-value-bind (targets makefile-p)
+                                   (if (and make-words clean
+                                            (not (string-prefix-p "-" clean))
+                                            (notany #'path--separator-p clean)
+                                            (not (completion--make-option-pending-p
+                                                  make-words)))
+                                       (completion--make-targets clean make-words)
+                                       (values nil nil))
+                                 (if makefile-p
+                                     (values start targets targets)
+                                     (multiple-value-bind
+                                           (file-candidates file-displays)
+                                         (completion--files prefix)
+                                       (values start
+                                               file-candidates
+                                               file-displays)))))))))))))))
 
 (defun completion--commands-with-start (start prefix)
   "Command and directory candidates wrapped with replacement START."

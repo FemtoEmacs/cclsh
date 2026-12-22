@@ -223,6 +223,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
     // screen-reader mode left arrows uncancelled, so the hidden text box
     // beeped; it sent nothing for C-/; and the shell had no locale.
     func testKeys(then next: @escaping () -> Void) {
+        // Regression key-repeat-held-letter: a held letter must repeat
+        guard !UserDefaults.standard.bool(forKey: "ApplePressAndHoldEnabled") else {
+            testFail("press and hold is on: a held letter (Vim's j) would not repeat"); return
+        }
         let box = "document.querySelector('.xterm-helper-textarea')"
         let arrow = "(()=>{const e=new KeyboardEvent('keydown',{key:'ArrowLeft',code:'ArrowLeft',bubbles:true,cancelable:true});Object.defineProperty(e,'keyCode',{get:()=>37});\(box).dispatchEvent(e);return e.defaultPrevented})()"
         js(arrow) { value in
@@ -251,7 +255,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
                     }
                     guard sentKey, lines.contains(where: { $0.range(of: "^1f +0a$", options: .regularExpression) != nil }) else { return }
                     timer.invalidate(); self.testTimer = nil
-                    diagnostic("PASS keys and locale: arrows cancelled (no beep), C-/ sends 0x1F, UTF-8 without LANG")
+                    diagnostic("PASS keys and locale: arrows cancelled (no beep), C-/ sends 0x1F, UTF-8 without LANG, held letters repeat")
                     self.testScreenReader(then: next)
                 }
             }
@@ -310,6 +314,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, 
             let target=stage==6 ? self : second
             target.js("terminalScreen()") { value in
                 guard let text=value as? String else { return }
+                if stage == 1 {
+                    self.lastTestScreen = "New tab (PID \(second.pid)):\n\(text)"
+                }
                 if stage==1 && text.contains("(CCLSH-USER)") {
                     guard second.pid>0 && second.pid != self.pid else { self.testFail("tabs share shell");return }
                     stage=2;second.type("(+ 700000 321)\r")
@@ -423,6 +430,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func remove(_ session:TerminalWindow) { sessions.removeAll { $0 === session } }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
 }
+// Holding a key repeats it, as in Terminal.app.  macOS's press and hold,
+// on by default, waits instead to offer the accent menu (e: é è ê), so a
+// held j or k in Vim or Chezweb moved once and stopped.  Registered, not
+// written: the user's preferences are not changed.
+UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
 let app=NSApplication.shared
 app.setActivationPolicy(.regular)
 let delegate=AppDelegate(); app.delegate=delegate

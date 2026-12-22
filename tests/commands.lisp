@@ -622,6 +622,33 @@
            "ls ./native-m" "./native-marker.txt")
    :output ""))
 
+(test-cases:deftest make-target-completion
+  ;; Regression: "make browser-reb" TAB completed nothing, because external
+  ;; commands completed only file names.  Targets come from the makefile and
+  ;; the files it includes; -C and -f choose them; no makefile, file names.
+  (fixture-file "make targets/makefile"
+                (format nil "CC = cc~%FLAGS := -O2 # a: b~%all: chezweb~%~
+                             .PHONY: all check~%check: all~%~Ccc -o x y~%~
+                             %.o: %.c~%$(OUT): x~%include web/rules.inc~%"
+                        #\Tab))
+  (fixture-file "make targets/web/rules.inc" (format nil "browser-rebuild browser: check~%"))
+  (fixture-file "make targets/sub/Makefile" (format nil "install:~%"))
+  (fixture-file "make targets/other.mk" (format nil "deploy:~%"))
+  (shell-case
+   (format nil "(progn (setf (ccl:current-directory) (uiop:ensure-directory-pathname ~s)) ~
+                (flet ((names (line) (nth-value 1 (cclsh::complete-line line (length line))))) ~
+                  (assert (equal (names \"make browser-reb\") '(\"browser-rebuild\"))) ~
+                  (assert (equal (names \"make \") '(\"all\" \"browser\" \"browser-rebuild\" \"check\"))) ~
+                  (assert (equal (names \"make -C sub \") '(\"install\"))) ~
+                  (assert (equal (names \"make -f other.mk d\") '(\"deploy\"))) ~
+                  (assert (member \"other.mk\" (names \"make -f oth\") :test #'string=)) ~
+                  (setf (ccl:current-directory) (uiop:ensure-directory-pathname ~s)) ~
+                  (assert (equal (names \"make rul\") '(\"rules.inc\")))) ~
+              (values))"
+           (concatenate 'string *command-root* "make targets/")
+           (concatenate 'string *command-root* "make targets/web/"))
+   :output ""))
+
 (test-cases:deftest bundled-tools-fallback-keeps-inherited-path
   (let* ((bundled (fixture-file "bundle tools/portable-probe"
                                (format nil "#!/bin/sh~%printf bundled~%") t))
