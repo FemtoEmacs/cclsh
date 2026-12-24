@@ -78,7 +78,8 @@
                     (ccl:make-lock "cclsh job monitor startup"))
   (monitors-started nil)
   (monitor-error    nil)
-  (auxiliaries-interrupted nil))
+  (auxiliaries-interrupted nil)
+  (termination-signal nil))
 
 (defvar *jobs* nil
   "Registered jobs, most recently registered first.")
@@ -1025,6 +1026,13 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
                (handler-case
                    (job--continue-processes job :missing-ok t)
                  (job-control-error () nil))))
+           ;; Remember a successful termination request: a delayed stop
+           ;; notification can arrive after the snapshot above.
+           (when (member signal (list (job--signal-number "TERM")
+                                     (job--signal-number "KILL")
+                                     (job--signal-number "HUP")
+                                     (job--signal-number "INT")))
+             (setf (job-termination-signal job) signal))
            (cond ((member signal (list (job--signal-number "TERM")
                                        (job--signal-number "KILL")
                                        (job--signal-number "HUP")
@@ -1156,7 +1164,13 @@ Standard job selectors and command prefixes retain JOB-FIND precedence."
            (job-unregister job))
          (return status)))
       (:stopped
-       (return (+ 128 +sigtstp+)))
+       (if (job-termination-signal job)
+           ;; A stop queued before kill must not make wait return early.
+           ;; Resume the group so its pending signal can be delivered.
+           (progn
+             (job--continue-processes job :missing-ok t)
+             (ccl:timed-wait-on-semaphore (job-event job) 0.2))
+           (return (+ 128 +sigtstp+))))
       (t
        (ccl:timed-wait-on-semaphore (job-event job) 0.2)))))
 

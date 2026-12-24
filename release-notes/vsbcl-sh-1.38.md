@@ -14,3 +14,7 @@
 - `make check` runs seeded random walks over the line editor, the whole
   interactive line loop with changing terminal sizes, quoting of
   completed words and history loading.
+
+- Fixed a job-control timing error on macOS: waiting after terminating
+  a stopped job now waits for its final status rather than returning
+  an earlier stop notification.

@@ -596,3 +596,16 @@ combining accents, ZWJ emoji, flags) to Clinedi's editor and to the
 whole interactive line loop with random terminal sizes, and check that
 completed words escaped by `completion--escape` come back unchanged from
 `command-line-words`. 1500 walks of 400 keys found nothing else.
+
+## Wait returned an old stop after kill
+
+A delayed child-status notification could arrive between `kill %1`
+and `wait %1`. On macOS, this sometimes made `wait` return the old stop
+status while termination was still pending. This blocked the 1.38
+release even though the Windows and Linux packages passed.
+
+Jobs now remember a successful termination request. If `wait` then
+receives a stop notification, it resumes the group and keeps waiting
+for its final status. Ordinary stopped jobs still return their stop
+status. The `kill-wait-delayed-stop` regression reproduces the event
+ordering without relying on machine speed.
