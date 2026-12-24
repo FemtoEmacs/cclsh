@@ -576,3 +576,23 @@ An emoji in a filename therefore failed before the child could start.
 The process backend now supplies supplementary argument characters as
 UTF-16 surrogate pairs. Tests check the encoding boundaries and create
 and remove an emoji-named file through the bundled Windows utilities.
+
+## History lost after a damaged line
+
+Seeded random walks (`tests/random-walk.lisp`, added to `make check`)
+write history files as `history-append` does, with damaged lines between
+the entries. Loading read the file with `read`: one line that did not
+read, such as `)`, `#.(...)`, an unclosed `(` or a byte that is not
+UTF-8, ended the loading, so every later entry was lost at every start.
+`#+` was worse: it silently swallowed the entry after it.
+
+The loader now reads entries as `prin1` writes them, a string at the
+start of a line, skips any other line and decodes invalid bytes as
+U+FFFD. Nothing in the file is evaluated or interned. The regression
+`history-load-skips-damage` loads a file with each kind of damage.
+
+The walks also feed random keys (arrows, Alt and CSI-u keys, pastes,
+combining accents, ZWJ emoji, flags) to Clinedi's editor and to the
+whole interactive line loop with random terminal sizes, and check that
+completed words escaped by `completion--escape` come back unchanged from
+`command-line-words`. 1500 walks of 400 keys found nothing else.

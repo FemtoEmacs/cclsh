@@ -101,7 +101,10 @@ The default is Clinedi's hyphen, underscore, slash, dot, and colon set.")
    :common-prefix-function #'completion--common-prefix
    :completion-accept-function (lambda (candidate) (line-editor--accept-completion candidate lisp-completion-p))
    :completion-arrangement :grid
-   :suggestion-function (lambda (text history) (unless (line-lisp-p text) (history-suggestion text history)))
+   :suggestion-function (lambda (text history)
+                          (unless (line-lisp-p text)
+                            ;; only commands typed in this folder (history.lisp)
+                            (history-suggestion text history (history-directory))))
    :word-delimiter-mode-p *line-editor-word-delimiter-mode-p*
    :word-delimiters *line-editor-word-delimiters*
    :before-prompt-function

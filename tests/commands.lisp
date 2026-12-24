@@ -649,6 +649,61 @@
            (concatenate 'string *command-root* "make targets/web/"))
    :output ""))
 
+(test-cases:deftest history-load-skips-damage
+  ;; Regression (tests/random-walk.lisp): one entry of the history file
+  ;; that does not read -- ")" or "#." from a damaged write, an unclosed
+  ;; "(", a byte that is not UTF-8 -- ended the loading, and every later
+  ;; entry was lost at every start.  The damage is skipped to the end of its
+  ;; line; the byte reads as U+FFFD.
+  (let ((file (concatenate 'string *command-root* "cclsh/history")))
+    (ensure-directories-exist file)
+    (with-open-file (s file :direction :output :element-type '(unsigned-byte 8)
+                            :if-exists :supersede :if-does-not-exist :create)
+      (flet ((text (string) (write-sequence (sb-ext:string-to-octets string :external-format :utf-8) s)))
+        (text (format nil "\"one\"~%))~%\"tw"))
+        (write-byte 255 s)
+        (text (format nil "o\"~%(1 2~%\"three\"~%#.(+ 1 2)~%\"four\"~%#<x>~%\"olá\"~%"))))
+    (unwind-protect
+         (shell-case
+          "(progn (cclsh::history-load) (format t \"~{~a~^|~}\" (map 'list (lambda (e) (substitute #\\? (code-char #xfffd) e)) cclsh::*history*)) (values))"
+          :output (nl "one|tw?o|three|four|olá"))
+      (delete-file file))))
+
+(test-cases:deftest history-suggestions-stay-in-their-folder
+  ;; The grey suggestion offers only commands typed in the current folder:
+  ;; make browser-rebuild, typed in one folder, is not suggested in another
+  ;; (Eduardo, sbcl-sh-1.38).  The folder is kept in the history file and
+  ;; survives a reload; an entry of an older file, without a folder, is
+  ;; recalled but never suggested.
+  (let ((file (concatenate 'string *command-root* "cclsh/history"))
+        (a (concatenate 'string *command-root* "suggest a/"))
+        (b (concatenate 'string *command-root* "suggest b/")))
+    (ensure-directories-exist a)
+    (ensure-directories-exist b)
+    (unwind-protect
+         (shell-case
+          (format nil "(flet ((at (dir) (setf (ccl:current-directory) (uiop:ensure-directory-pathname dir))) ~
+                              (sug (text) (cclsh::history-suggestion text cclsh::*history* (cclsh::history-directory)))) ~
+                         (at ~s) (cclsh::history-append \"make browser-rebuild\") ~
+                         (at ~s) (cclsh::history-append \"make pdf\") ~
+                         (assert (null (sug \"make b\"))) ~
+                         (assert (equal (sug \"make \") \"make pdf\")) ~
+                         (at ~s) ~
+                         (assert (equal (sug \"make \") \"make browser-rebuild\")) ~
+                         (with-open-file (s (cclsh::history-file) :direction :output :if-exists :append) ~
+                           (format s \"~~s~~%\" \"git status\")) ~
+                         (cclsh::history-load) ~
+                         (assert (equal (sug \"make \") \"make browser-rebuild\")) ~
+                         (assert (null (sug \"git\"))) ~
+                         (assert (find \"git status\" cclsh::*history* :test #'string=)) ~
+                         (at ~s) ~
+                         (assert (null (sug \"make b\"))) ~
+                         (assert (equal (sug \"make \") \"make pdf\")) ~
+                         (values))"
+                  a b a b)
+          :output "")
+      (when (probe-file file) (delete-file file)))))
+
 (test-cases:deftest bundled-tools-fallback-keeps-inherited-path
   (let* ((bundled (fixture-file "bundle tools/portable-probe"
                                (format nil "#!/bin/sh~%printf bundled~%") t))

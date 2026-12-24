@@ -98,6 +98,7 @@ check: all build/standalone-pty build/job-control-child build/pty-path check-app
 	sh tests/desktop-installer.sh
 	CCLSH_SAFE=1 build/cclsh tests/lisp-completion.lisp
 	CCLSH_SAFE=1 $(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script tests/run-commands.lisp
+	$(SBCL) $(SBCL_FLAGS) --noinform --no-userinit --no-sysinit --script tests/random-walk.lisp 1 200 300
 sbcl-check: check
 install: all install-app
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)"
