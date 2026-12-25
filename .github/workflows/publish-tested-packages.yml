@@ -1,0 +1,113 @@
+name: Publish tested packages while Mac runners are unavailable
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (left unchanged)
+        required: true
+        type: string
+      artifact_run:
+        description: Completed installer run with passing Windows and both Linux jobs
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: cclsh-partial-release-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate source and the three successful platform jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^sbcl-sh-[0-9]+\.[0-9]+$ ]]
+          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
+          test "$GITHUB_REF" = refs/heads/master
+          git fetch --no-tags origin "refs/tags/$TAG"
+          sha=$(git rev-parse 'FETCH_HEAD^{commit}')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN" > run.json
+          jq -e --arg sha "$sha" --arg tag "$TAG" --arg repo "$GITHUB_REPOSITORY" '
+            .head_sha == $sha and .head_branch == $tag and
+            .head_repository.full_name == $repo and .event == "push" and
+            (.path | sub("@.*$"; "")) == ".github/workflows/release.yml" and .status == "completed"
+          ' run.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN/jobs?filter=latest&per_page=100" > jobs.json
+          for name in 'linux (ubuntu-24.04, amd64)' 'linux (ubuntu-24.04-arm, arm64)' 'windows / installer'; do
+            jq -e --arg name "$name" '[.[].jobs[] | select(.name == $name)] | length == 1 and .[0].conclusion == "success"' jobs.json
+          done
+          test "$(git show "$sha:VERSION")" = "$TAG"
+          git show "$sha:release-notes/v$TAG.md" > notes.md
+          printf '\n## Platform availability\n\n' >> notes.md
+          printf '%s\n' \
+            'This is a partial prerelease. Windows AMD64 and Linux AMD64/ARM64' \
+            'packages passed the installer workflow. The macOS jobs could not' \
+            'obtain hosted runners; Mac binaries and verification are pending.' \
+            'The previous complete release remains Latest.' \
+            '' \
+            'macOS source builds use `make && make check && sudo make install`.' \
+            'A local Apple Silicon test passed before this tag was committed;' \
+            'that is not a hosted Mac result. Intel Mac is unverified for this' \
+            'version. No older Mac binaries are relabelled as this version.' \
+            '' \
+            "Source tag: \`$TAG\`; commit: \`$sha\`." \
+            "[Installer verification run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN)." >> notes.md
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Download only the passing platform packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for name in installer-linux-amd64 installer-linux-arm64 installer-windows-amd64; do
+            gh run download "$ARTIFACT_RUN" --repo "$GITHUB_REPOSITORY" --name "$name" --dir dist
+          done
+          for arch in amd64 arm64; do
+            for ext in deb tar.gz; do
+              test -s "dist/$TAG-linux-$arch.$ext"
+            done
+            (cd dist && sha256sum --check "$TAG-linux-$arch.sha256")
+          done
+          test -s "dist/$TAG-windows-amd64-portable.zip"
+          (cd dist && tr -d '\r' < "$TAG-windows-amd64-portable.sha256" | sha256sum --check --strict -)
+          printf '%s\n' "$TAG-linux-amd64.deb" "$TAG-linux-amd64.tar.gz" \
+            "$TAG-linux-amd64.sha256" "$TAG-linux-arm64.deb" \
+            "$TAG-linux-arm64.tar.gz" "$TAG-linux-arm64.sha256" \
+            "$TAG-windows-amd64-portable.zip" "$TAG-windows-amd64-portable.sha256" \
+            | LC_ALL=C sort > expected-files
+          find dist -type f -printf '%P\n' | LC_ALL=C sort > actual-files
+          diff -u expected-files actual-files
+          if find dist -type l | grep -q .; then exit 1; fi
+          if find dist -type f -name '*macos*' | grep -q .; then exit 1; fi
+      - name: Publish a prerelease without moving the tag or marking it Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SOURCE_SHA"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease > existing.json 2>/dev/null; then
+            echo 'A release already exists; inspect it before changing its assets.' >&2
+            exit 1
+          fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --latest=false --title "$TAG (Windows and Linux; Mac pending)" \
+            --notes-file notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease | jq -e '.isDraft == false and .isPrerelease == true'
