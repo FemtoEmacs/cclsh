@@ -730,6 +730,14 @@
           :output "")
       (when (probe-file file) (delete-file file)))))
 
+(test-cases:deftest history-folders-stored-once
+  ;; sbcl-sh-1.39: every line of the history file naming the same folder
+  ;; gives the same string, not a copy each: 10,000 lines of five folders
+  ;; kept 10,000 strings, about 1.7 MB.
+  (shell-case
+   "(let ((seen nil)) (with-input-from-string (s (format nil \"~s ~s~%~s ~s~%~s ~s~%\" \"a\" \"/f\" \"b\" \"/g\" \"c\" \"/f\")) (cclsh::history--read-entries s (lambda (entry folder) (declare (ignore entry)) (push folder seen)))) (assert (equal seen '(\"/f\" \"/g\" \"/f\"))) (assert (eq (first seen) (third seen))) (values))"
+   :output ""))
+
 (test-cases:deftest bundled-tools-fallback-keeps-inherited-path
   (let* ((bundled (fixture-file "bundle tools/portable-probe"
                                (format nil "#!/bin/sh~%printf bundled~%") t))

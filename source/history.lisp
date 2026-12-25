@@ -105,7 +105,10 @@
    skipped; an entry not closed before the end is dropped."
   (let ((line-start t)
         (entry (make-array 64 :element-type 'character :adjustable t :fill-pointer 0))
-        (folder (make-array 64 :element-type 'character :adjustable t :fill-pointer 0)))
+        (folder (make-array 64 :element-type 'character :adjustable t :fill-pointer 0))
+        ;; one string for each folder, however many lines name it: a new
+        ;; string a line kept 10,000 copies of a few folders (sbcl-sh-1.39)
+        (folders (make-hash-table :test 'equal)))
     (loop
       (let ((char (read-char stream nil nil)))
         (cond ((null char) (return))
@@ -118,7 +121,9 @@
                        do (setf rest (read-char stream nil nil)))
                  (when (and rest (char= rest #\"))
                    (when (history--read-string stream folder)
-                     (setf where (copy-seq folder)))
+                     (setf where (or (gethash folder folders)
+                                     (let ((copy (copy-seq folder)))
+                                       (setf (gethash copy folders) copy)))))
                    (setf rest (read-char stream nil nil)))
                  (funcall function (copy-seq entry) where)
                  ;; the rest of the line belongs to no entry
