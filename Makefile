@@ -92,6 +92,7 @@ build/pty-path: tests/pty-path.c terminal/pty.c terminal/pty.h
 	mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror tests/pty-path.c terminal/pty.c -o $@ $(if $(filter Linux,$(UNAME_S)),-lutil,)
 check: all build/standalone-pty build/job-control-child build/pty-path check-app
+	sh .github/tests/traffic.sh
 	sh tests/standalone.sh "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh"
 	CCLSH_SAFE=1 build/standalone-pty "$(CURDIR)/build/cclsh" --configured-startup

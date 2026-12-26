@@ -1,6 +1,7 @@
 name: SBCL macOS build
 on:
   push:
+    branches-ignore: [traffic-logs]
   pull_request:
   workflow_dispatch:
 permissions:
