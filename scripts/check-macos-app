@@ -11,4 +11,18 @@ trap 'exit 129' 1
 trap 'exit 130' 2
 trap 'exit 143' 15
 # No locale, as when the app is opened from the Dock: it must supply UTF-8.
-env -u LANG -u LC_ALL -u LC_CTYPE "$app/Contents/MacOS/cclsh-terminal" --self-test
+status=0
+env -u LANG -u LC_ALL -u LC_CTYPE "$app/Contents/MacOS/cclsh-terminal" --self-test || status=$?
+# 134 is SIGABRT. macOS aborts any app that cannot register with the
+# window system, before the app's own code can report the reason.
+if test "$status" = 134; then
+    session=$(launchctl managername 2>/dev/null) || session=unknown
+    {
+        echo 'FAIL: macOS aborted the app (exit 134), so no window was tested.'
+        echo "Sandbox: ${CODEX_SANDBOX:-none reported}. Login session: ${session:-unknown}."
+        echo 'An app needs the window system. A coding agent sandbox (Codex) or'
+        echo 'an ssh login can block it. Open Terminal.app on the Mac itself'
+        echo 'and run make check there. If it aborts there too, it is a bug.'
+    } >&2
+fi
+exit "$status"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Strip only Finder/resource-fork metadata from a generated bundle. These
+# attributes can be inherited from a synced folder and prevent signing.
+set -eu
+bundle=$1
+test -d "$bundle/Contents/MacOS"
+xattr -dr com.apple.FinderInfo "$bundle" 2>/dev/null || :
+xattr -dr com.apple.ResourceFork "$bundle" 2>/dev/null || :
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"

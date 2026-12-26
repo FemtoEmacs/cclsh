@@ -4,7 +4,7 @@ A compiled Common Lisp shell, based on
 [lambda-symbolics/cclsh](https://github.com/lambda-symbolics/cclsh).
 This fork uses **SBCL**, with Windows x86-64 and Linux AMD64/ARM64
 installers, plus macOS Apple Silicon/Intel applications and source builds. The current version is
-**sbcl-sh-1.39**.
+**sbcl-sh-1.39.2**.
 
 ## Open CCLSH as an application
 
@@ -36,11 +36,13 @@ launches it for you.
 
 ### Download the macOS application
 
+Mac archives become available after testing on the matching Mac. If a
+download is not yet attached, use the source-build instructions below.
 Download the build for your Mac, unzip it, and move **CCLSH.app** into
 your Applications folder:
 
-- [CCLSH sbcl-sh-1.39 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-macos-arm64.zip)
-- [CCLSH sbcl-sh-1.39 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-macos-amd64.zip)
+- [CCLSH sbcl-sh-1.39.2 — macOS Apple Silicon](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-macos-arm64.zip)
+- [CCLSH sbcl-sh-1.39.2 — macOS Intel](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-macos-amd64.zip)
 
 The prebuilt Apple Silicon app requires macOS 26 or newer; the Intel app
 requires macOS 15 or newer. Source builds use the OS requirements of
@@ -51,16 +53,16 @@ ad-hoc signed rather than Apple-notarized; a downloaded copy may need
 approval in macOS System Settings → Privacy & Security. Building locally
 with the commands below also creates the application.
 
-## Install CCLSH on Windows — sbcl-sh-1.39
+## Install CCLSH on Windows — sbcl-sh-1.39.2
 
-[Download CCLSH 1.39 for Windows](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-windows-amd64-portable.zip)
+[Download CCLSH 1.39.2 for Windows](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-windows-amd64-portable.zip)
 
 Do these steps once:
 
 1. **Download** the ZIP using the link above.
 2. **Extract the ZIP:** right-click it and choose **Extract All**. Use
    **Browse** to select **Documents** itself as the destination.
-3. **Unblock the launcher:** open the extracted **sbcl-sh-1.39** folder.
+3. **Unblock the launcher:** open the extracted **sbcl-sh-1.39.2** folder.
    Right-click **CCLSH.cmd**, choose **Properties**, and look at the
    bottom of the **General** tab. If **Unblock** is shown, select it,
    click **Apply**, then click **OK**.
@@ -364,21 +366,21 @@ sequence. Cursor color follows the application's theme. Another program
 can change the cursor shape afterward; reload the configuration to
 request it again.
 
-## Linux installers — version sbcl-sh-1.39
+## Linux installers — version sbcl-sh-1.39.2
 
 No Lisp installation or compiler is needed. Choose the package for your
 CPU:
 
 ```lisp
 ((cpu debian/ubuntu-installer portable-installer)
- ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.39 — AMD64 .deb" "cclsh sbcl-sh-1.39 — AMD64 .tar.gz")
- ("ARM64 (aarch64)" "cclsh sbcl-sh-1.39 — ARM64 .deb" "cclsh sbcl-sh-1.39 — ARM64 .tar.gz"))
+ ("AMD64 (Intel/AMD, x86_64)" "cclsh sbcl-sh-1.39.2 — AMD64 .deb" "cclsh sbcl-sh-1.39.2 — AMD64 .tar.gz")
+ ("ARM64 (aarch64)" "cclsh sbcl-sh-1.39.2 — ARM64 .deb" "cclsh sbcl-sh-1.39.2 — ARM64 .tar.gz"))
 ```
 
-- [cclsh sbcl-sh-1.39 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-linux-amd64.deb)
-- [cclsh sbcl-sh-1.39 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-linux-amd64.tar.gz)
-- [cclsh sbcl-sh-1.39 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-linux-arm64.deb)
-- [cclsh sbcl-sh-1.39 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39/sbcl-sh-1.39-linux-arm64.tar.gz)
+- [cclsh sbcl-sh-1.39.2 — AMD64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-linux-amd64.deb)
+- [cclsh sbcl-sh-1.39.2 — AMD64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-linux-amd64.tar.gz)
+- [cclsh sbcl-sh-1.39.2 — ARM64 .deb](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-linux-arm64.deb)
+- [cclsh sbcl-sh-1.39.2 — ARM64 .tar.gz](https://github.com/FemtoEmacs/cclsh/releases/download/sbcl-sh-1.39.2/sbcl-sh-1.39.2-linux-arm64.tar.gz)
 
 These packages are built on Ubuntu 24.04. Use `uname -m` to check your
 CPU. The `.deb` records its required system-library versions; older
@@ -389,7 +391,7 @@ On Ubuntu 24.04 or a compatible Debian-based system, open a terminal in
 your download folder and install the matching package. For AMD64:
 
 ```sh
-sudo apt install ./sbcl-sh-1.39-linux-amd64.deb
+sudo apt install ./sbcl-sh-1.39.2-linux-amd64.deb
 ```
 
 Then open **CCLSH** from your applications menu.
@@ -409,7 +411,7 @@ requires GTK 3 and VTE 2.91 system libraries; the `.deb` installs these
 automatically.
 
 All installer downloads and SHA-256 checksums are also available on the
-[version sbcl-sh-1.39 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.39).
+[version sbcl-sh-1.39.2 release page](https://github.com/FemtoEmacs/cclsh/releases/tag/sbcl-sh-1.39.2).
 
 ## Build on macOS
 
@@ -426,6 +428,21 @@ make
 make check
 sudo make install
 ```
+
+To build a distributable Mac ZIP, open Terminal.app in a fresh checkout
+outside synchronized folders and run:
+
+```sh
+sh scripts/package-macos
+```
+
+It runs the full `make check` suite, verifies the unpacked app and writes
+the ZIP and SHA-256 checksum into `dist` only after success. On Intel,
+the files are `sbcl-sh-1.39.2-macos-amd64.zip` and
+`sbcl-sh-1.39.2-macos-amd64.sha256`. Send both files together.
+
+If the graphical test exits with 134 under a coding agent, repeat it in
+Terminal.app on the Mac's desktop. Exit 134 remains a test failure.
 
 To remove an existing default installation before rebuilding, run
 `sudo make uninstall` first. After installing, quit any still-open CCLSH
@@ -674,7 +691,7 @@ If none is installed, it recommends [installing Chezweb](https://github.com/Femt
 Spaces and Unicode in filenames are passed directly to the editor. The
 editor's exit status is returned to the shell.
 
-The current release is **sbcl-sh-1.39**. The command remains `cclsh`.
+The current release is **sbcl-sh-1.39.2**. The command remains `cclsh`.
 
 ### How `edit` finds installed editors
 

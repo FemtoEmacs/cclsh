@@ -25,7 +25,7 @@ endif
 endif
 endif
 SOURCES := $(shell find source vendor scripts -type f \( -name '*.lisp' -o -name '*.asd' -o -name '*.c' -o -name '*.h' \)) cclsh.asd VERSION
-GUI_SOURCES := $(shell find terminal -type f)
+GUI_SOURCES := $(shell find terminal -type f) scripts/sign-macos-app
 .PHONY: all build check sbcl-check install uninstall uninstall-app clean package-linux app check-app install-app configure FORCE
 ifeq ($(UNAME_S),Darwin)
 all: build/apps.noindex/CCLSH.app.stamp
@@ -62,7 +62,9 @@ build/cclsh-terminal: terminal/linux/main.c
 app: all
 check-app: all
 ifeq ($(UNAME_S),Darwin)
+	sh tests/macos-abort-hint.sh
 	CCLSH_SAFE=1 sh scripts/check-macos-app build/apps.noindex/CCLSH.app
+	sh tests/macos-packaging.sh build/apps.noindex/CCLSH.app
 	sh tests/macos-app-location.sh
 	sh tests/configured-macos-startup.sh build/apps.noindex/CCLSH.app
 else

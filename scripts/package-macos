@@ -1,0 +1,37 @@
+#!/bin/sh
+# Test CCLSH and package the app for this Mac's architecture. The files
+# in dist have the names release.yml uses. Run it in Terminal.app.
+set -eu
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+test "$(uname -s)" = Darwin || { echo 'Build Mac packages on a Mac.' >&2; exit 1; }
+case $(uname -m) in
+    x86_64) arch=amd64; machine=x86_64 ;;
+    arm64) arch=arm64; machine=arm64 ;;
+    *) echo 'Unknown Mac architecture.' >&2; exit 1 ;;
+esac
+version=$(cat VERSION)
+base="$version-macos-$arch"
+rm -f "dist/$base.zip" "dist/$base.sha256"
+# An empty LEAN_DIR keeps the builder's own folders out of the package.
+make check LEAN_DIR=
+actual=$(CCLSH_SAFE=1 build/cclsh --version)
+case "$actual" in "cclsh $version "*) ;; *) echo "Version mismatch: $actual" >&2; exit 1 ;; esac
+# Do not label a mixed-architecture runtime as a native package.
+for binary in build/cclsh build/libcolorlisp-tree-sitter.so \
+    build/apps.noindex/CCLSH.app/Contents/MacOS/cclsh-terminal \
+    build/apps.noindex/CCLSH.app/Contents/Resources/runtime/*; do
+    lipo -verify_arch "$machine" "$binary"
+done
+work=$(mktemp -d /tmp/cclsh-package.XXXXXX)
+trap 'rm -rf "$work"' 0
+ditto -c -k --keepParent build/apps.noindex/CCLSH.app "$work/$base.zip"
+# Check what a user will receive, not only the folder it came from.
+ditto -x -k "$work/$base.zip" "$work/unpacked"
+codesign --verify --strict "$work/unpacked/CCLSH.app"
+CCLSH_SAFE=1 sh scripts/check-macos-app "$work/unpacked/CCLSH.app"
+(cd "$work" && shasum -a 256 "$base.zip" > "$base.sha256")
+mkdir -p dist
+mv "$work/$base.zip" "$work/$base.sha256" dist/
+printf '%s\n' "$actual" "All tests passed. The two files to publish are:" \
+    "  $root/dist/$base.zip" "  $root/dist/$base.sha256"

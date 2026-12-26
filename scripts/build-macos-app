@@ -62,9 +62,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 swiftc -module-cache-path build/swift-cache terminal/macos/icon.swift -o build/make-terminal-icon
-build/make-terminal-icon build/CCLSH.iconset
-iconutil -c icns build/CCLSH.iconset -o "$bundle/Contents/Resources/CCLSH.icns"
+build/make-terminal-icon build/CCLSH.iconset "$bundle/Contents/Resources/CCLSH.icns"
 rm -f "$bundle/.built"
-codesign --force --sign - "$bundle"
-codesign --verify --strict "$bundle"
+sh scripts/sign-macos-app "$bundle"
 touch build/apps.noindex/CCLSH.app.stamp
